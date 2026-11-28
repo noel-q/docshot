@@ -90,6 +90,11 @@ switch it on. No account, no cloud, no analytics.
 - The one network request is a daily check of this repository's releases for a newer build. It sends
   nothing about you, and you can turn the notice off.
 
+## Support
+
+DocShot is free. If it saves you time, you can support it on
+[Ko-fi](https://ko-fi.com/noelq) or through [GitHub Sponsors](https://github.com/sponsors/noel-q).
+
 ## Run locally
 
 ### Requirements
@@ -153,9 +158,9 @@ through both SwiftPM and Xcode test paths. Device-level checks are tracked in
 
 ## Status
 
-DocShot is a native macOS app in active development. The code on `main` is version 1.0
-(screenshots, recording, the editors and GIF export). Version 1.1, which adds the clipboard history,
-Captures, text in images, Float, Copy GIF and the new look shown above, is in a two-week test with a
-few people and comes to `main` after it. Windows support follows once macOS is stable.
+DocShot is a native macOS app in active development. The code on `main` is version 1.1, as shipped
+in test build 5: screenshots, recording, the editors, GIF export, clipboard history, Captures, text in
+images, Float and the new look shown above. It is in a two-week test with a few people until
+11 December 2026. Windows support follows once macOS is stable.
 
 Test builds are signed with Developer ID and notarised by Apple from build 4.

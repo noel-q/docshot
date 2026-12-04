@@ -16,7 +16,38 @@ public struct PixelCoordinate: Equatable, Sendable {
 /// Pure helper functions for coordinate conversions between AppKit (Cocoa) screen space,
 /// Core Graphics screen space, and pixel buffers.
 public enum DisplayGeometry {
-    
+
+    /// The height to flip between Cocoa and Core Graphics space: the primary display's, the one
+    /// with the menu bar, whose Cocoa frame starts at 0,0. Both spaces are anchored to it.
+    ///
+    /// `NSScreen.main` is not that display: it is the screen holding the key window, so it moves
+    /// with focus, and flipping against it puts highlights in the wrong place on a second display
+    /// of another height. Nil when there are no screens.
+    public static func primaryScreenHeight(screenFrames: [CGRect]) -> CGFloat? {
+        guard let first = screenFrames.first else { return nil }
+        return (screenFrames.first { $0.origin == .zero } ?? first).height
+    }
+
+    /// Whether the display layout differs in anything the selector depends on: a display's
+    /// frame, or the primary height it flips against. The order the screens are listed in does
+    /// not count, since each overlay covers its own frame.
+    public static func displayLayoutChanged(
+        from oldFrames: [CGRect], primaryHeight oldHeight: CGFloat,
+        to newFrames: [CGRect], primaryHeight newHeight: CGFloat
+    ) -> Bool {
+        func sorted(_ frames: [CGRect]) -> [CGRect] {
+            frames.sorted {
+                ($0.minX, $0.minY, $0.width, $0.height) < ($1.minX, $1.minY, $1.width, $1.height)
+            }
+        }
+        return oldHeight != newHeight || sorted(oldFrames) != sorted(newFrames)
+    }
+
+    /// `primaryScreenHeight(screenFrames:)` for the screens connected now.
+    public static func primaryScreenHeight() -> CGFloat? {
+        primaryScreenHeight(screenFrames: NSScreen.screens.map(\.frame))
+    }
+
     /// Converts a point from AppKit Cocoa coordinates (origin at bottom-left of main screen, Y-up)
     /// to Core Graphics coordinates (origin at top-left of main screen, Y-down).
     public static func cocoaToCGPoint(_ point: CGPoint, mainScreenHeight: CGFloat) -> CGPoint {

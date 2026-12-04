@@ -299,3 +299,51 @@ struct SpaceChangeObserverTests {
         observer.stop()
     }
 }
+
+@MainActor
+@Suite("Screen parameters observer")
+struct ScreenParametersObserverTests {
+    private func postScreenChange(on center: NotificationCenter) {
+        center.post(name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    @Test("A display change is reported while observing, and not after stop")
+    func testReportsUntilStopped() {
+        let center = NotificationCenter()
+        let observer = ScreenParametersObserver(center: center)
+        var changes = 0
+        observer.start { changes += 1 }
+        #expect(observer.isObserving)
+        postScreenChange(on: center)
+        #expect(changes == 1)
+        observer.stop()
+        #expect(!observer.isObserving)
+        postScreenChange(on: center)
+        #expect(changes == 1)
+    }
+
+    @Test("Starting again replaces the old handler, so one change is reported once")
+    func testRestartDoesNotDouble() {
+        let center = NotificationCenter()
+        let observer = ScreenParametersObserver(center: center)
+        var first = 0
+        var second = 0
+        observer.start { first += 1 }
+        observer.start { second += 1 }
+        postScreenChange(on: center)
+        #expect(first == 0)
+        #expect(second == 1)
+        observer.stop()
+    }
+
+    @Test("A Space change is not a display change")
+    func testIgnoresSpaceChanges() {
+        let center = NotificationCenter()
+        let observer = ScreenParametersObserver(center: center)
+        var changes = 0
+        observer.start { changes += 1 }
+        center.post(name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+        #expect(changes == 0)
+        observer.stop()
+    }
+}

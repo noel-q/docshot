@@ -294,11 +294,11 @@ public final class RecordingCoordinator: ObservableObject {
     /// Only ever reached from `.beginSelection`, which the reducer emits only after permission
     /// has been granted. No overlay is created before that.
     private func presentSelectionOverlays() {
-        guard let mainScreen = NSScreen.main else {
+        guard let primaryHeight = DisplayGeometry.primaryScreenHeight() else {
             send(.selectionCancelled)
             return
         }
-        mainScreenHeight = mainScreen.frame.height
+        mainScreenHeight = primaryHeight
         eligibleWindows = RecordingSelectionAdapter.eligibleWindows()
 
         setupMonitors()
@@ -455,6 +455,12 @@ public final class RecordingCoordinator: ObservableObject {
                     outputURL: outputURL
                 )
                 self.send(.sessionStarted(at: Date(), session: sessionID))
+                // Only once the recording has actually begun: not on a stale session, nor when a
+                // stop arrived while starting. With system audio on, the stream excludes
+                // DocShot's own audio, so the sound never lands in the recording.
+                if case .recording = self.state {
+                    CaptureSound.playRecordingIfEnabled()
+                }
             } catch {
                 let failure = (error as? RecordingFailure)
                     ?? .streamStart(error.localizedDescription)

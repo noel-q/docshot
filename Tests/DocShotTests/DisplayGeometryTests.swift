@@ -93,4 +93,65 @@ struct DisplayGeometryTests {
         let cocoaRect = DisplayGeometry.overlayLocalToCocoaRect(localRect, screenFrame: screenFrame)
         #expect(cocoaRect == CGRect(x: 50, y: 880, width: 100, height: 200))
     }
+
+    // Primary 1440 x 900 with the menu bar; a taller 2560 x 1440 display to its right, its top
+    // 540 points above the primary's. In Cocoa space the second display's frame starts at y 0,
+    // in Core Graphics space at y -540.
+    private let primaryFrame = CGRect(x: 0, y: 0, width: 1440, height: 900)
+    private let tallFrame = CGRect(x: 1440, y: 0, width: 2560, height: 1440)
+
+    @Test("The flip height is the primary display's, whichever display is listed first")
+    func testPrimaryScreenHeightIgnoresOrder() {
+        #expect(DisplayGeometry.primaryScreenHeight(screenFrames: [primaryFrame, tallFrame]) == 900)
+        #expect(DisplayGeometry.primaryScreenHeight(screenFrames: [tallFrame, primaryFrame]) == 900)
+        #expect(DisplayGeometry.primaryScreenHeight(screenFrames: []) == nil)
+    }
+
+    @Test("A window on a taller second display is highlighted where it is")
+    func testWindowHighlightOnTallerSecondDisplay() throws {
+        let height = try #require(DisplayGeometry.primaryScreenHeight(screenFrames: [tallFrame, primaryFrame]))
+
+        // The second display in CG space, and a window at its top-left corner.
+        let tallInCG = DisplayGeometry.cocoaToCGRect(tallFrame, mainScreenHeight: height)
+        #expect(tallInCG == CGRect(x: 1440, y: -540, width: 2560, height: 1440))
+        let windowInCG = CGRect(x: 1440, y: -540, width: 800, height: 600)
+
+        // The overlay on that display draws the window from its own top-left corner.
+        let cocoa = DisplayGeometry.cgToCocoaRect(windowInCG, mainScreenHeight: height)
+        let local = DisplayGeometry.cocoaToOverlayLocalRect(cocoa, screenFrame: tallFrame)
+        #expect(local == CGRect(x: 0, y: 0, width: 800, height: 600))
+
+        // Flipping against the taller display's height (what NSScreen.main gives when the key
+        // window is on it) puts the same window 540 points too high, partly off the display.
+        let wrongCocoa = DisplayGeometry.cgToCocoaRect(windowInCG, mainScreenHeight: tallFrame.height)
+        let wrongLocal = DisplayGeometry.cocoaToOverlayLocalRect(wrongCocoa, screenFrame: tallFrame)
+        #expect(wrongLocal.minY == -540)
+    }
+
+    @Test("A region dragged on the second display maps to the same CG rectangle as its window")
+    func testRegionRoundTripOnTallerSecondDisplay() throws {
+        let height = try #require(DisplayGeometry.primaryScreenHeight(screenFrames: [primaryFrame, tallFrame]))
+        let local = CGRect(x: 100, y: 50, width: 300, height: 200)
+        let cocoa = DisplayGeometry.overlayLocalToCocoaRect(local, screenFrame: tallFrame)
+        let cg = DisplayGeometry.cocoaToCGRect(cocoa, mainScreenHeight: height)
+        #expect(cg == CGRect(x: 1540, y: -490, width: 300, height: 200))
+    }
+
+    @Test("A display-change notification that changes no frame leaves the selector alone")
+    func testDisplayLayoutChanged() {
+        let frames = [primaryFrame, tallFrame]
+        // Same frames, listed in another order: nothing to rebuild, so a drag survives.
+        #expect(!DisplayGeometry.displayLayoutChanged(
+            from: frames, primaryHeight: 900, to: [tallFrame, primaryFrame], primaryHeight: 900))
+        // A display moved.
+        let moved = CGRect(x: 1440, y: -200, width: 2560, height: 1440)
+        #expect(DisplayGeometry.displayLayoutChanged(
+            from: frames, primaryHeight: 900, to: [primaryFrame, moved], primaryHeight: 900))
+        // A display was unplugged.
+        #expect(DisplayGeometry.displayLayoutChanged(
+            from: frames, primaryHeight: 900, to: [primaryFrame], primaryHeight: 900))
+        // The primary height changed.
+        #expect(DisplayGeometry.displayLayoutChanged(
+            from: frames, primaryHeight: 900, to: frames, primaryHeight: 1440))
+    }
 }

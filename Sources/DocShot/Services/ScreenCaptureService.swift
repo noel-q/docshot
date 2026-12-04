@@ -48,7 +48,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
         let screens = NSScreen.screens
         guard !screens.isEmpty else { throw CaptureError.noDisplayFound }
         
-        let mainScreenHeight = NSScreen.main?.frame.height ?? 1080
+        let mainScreenHeight = DisplayGeometry.primaryScreenHeight() ?? 1080
         
         // Map NSScreens to Core Graphics bounds, displayIDs, and backing scale factors
         let displaySegments = screens.compactMap { screen -> (screen: NSScreen, displayID: CGDirectDisplayID, cgFrame: CGRect, scale: CGFloat, intersection: CGRect)? in
@@ -188,7 +188,7 @@ public final class ScreenCaptureService: @unchecked Sendable {
     /// discovery are in global Core Graphics points, while the captured bitmap must use the
     /// owning display's backing pixels.
     private func backingScale(forWindowBoundsInCG bounds: CGRect) -> CGFloat {
-        let mainScreenHeight = NSScreen.main?.frame.height ?? 1080
+        let mainScreenHeight = DisplayGeometry.primaryScreenHeight() ?? 1080
         let center = CGPoint(x: bounds.midX, y: bounds.midY)
 
         guard let screen = NSScreen.screens.first(where: { screen in

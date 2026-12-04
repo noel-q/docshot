@@ -159,6 +159,18 @@
 		4FF1ED2630111159009B2696 /* ExportSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000232C50000000000001 /* ExportSize.swift */; };
 		990000022C50000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 990000012C50000000000001 /* Assets.xcassets */; };
 		990000032C50000000000001 /* mark.svg in Resources */ = {isa = PBXBuildFile; fileRef = B00000212C50000000000001 /* mark.svg */; };
+		5D0001015D00000000000001 /* Shutter.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000015D00000000000001 /* Shutter.wav */; };
+		5D0002015D00000000000001 /* Shutter.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000015D00000000000001 /* Shutter.wav */; };
+		5D0001025D00000000000001 /* Flick.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000025D00000000000001 /* Flick.wav */; };
+		5D0002025D00000000000001 /* Flick.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000025D00000000000001 /* Flick.wav */; };
+		5D0001035D00000000000001 /* Curtain.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000035D00000000000001 /* Curtain.wav */; };
+		5D0002035D00000000000001 /* Curtain.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000035D00000000000001 /* Curtain.wav */; };
+		5D0001045D00000000000001 /* Rise.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000045D00000000000001 /* Rise.wav */; };
+		5D0002045D00000000000001 /* Rise.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000045D00000000000001 /* Rise.wav */; };
+		5D0001055D00000000000001 /* Cue.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000055D00000000000001 /* Cue.wav */; };
+		5D0002055D00000000000001 /* Cue.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000055D00000000000001 /* Cue.wav */; };
+		5D0001065D00000000000001 /* Reel.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000065D00000000000001 /* Reel.wav */; };
+		5D0002065D00000000000001 /* Reel.wav in Resources */ = {isa = PBXBuildFile; fileRef = 5D0000065D00000000000001 /* Reel.wav */; };
 		CB0000012C50000000000001 /* RecordingTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000012C50000000000001 /* RecordingTarget.swift */; };
 		CB0000022C50000000000001 /* RecordingOptions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000022C50000000000001 /* RecordingOptions.swift */; };
 		CB0000032C50000000000001 /* RecordingFailure.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000032C50000000000001 /* RecordingFailure.swift */; };
@@ -210,6 +222,13 @@
 		CC0000112C50000000000001 /* VideoProjectExportService.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA00001F2C50000000000001 /* VideoProjectExportService.swift */; };
 		CD0000082C50000000000001 /* VideoProjectTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000222C50000000000001 /* VideoProjectTests.swift */; };
 		CD0000092C50000000000001 /* VideoProjectExportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA0000232C50000000000001 /* VideoProjectExportTests.swift */; };
+		F1000003F1000000000000A1 /* SelectionOverlayTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000001F1000000000000A1 /* SelectionOverlayTests.swift */; };
+		F2000002F2000000000000A1 /* DiscardCapturePrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2000001F2000000000000A1 /* DiscardCapturePrompt.swift */; };
+		F2000003F2000000000000A1 /* DiscardCapturePrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2000001F2000000000000A1 /* DiscardCapturePrompt.swift */; };
+		F3000003F3000000000000A1 /* DiscardCapturePromptTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3000001F3000000000000A1 /* DiscardCapturePromptTests.swift */; };
+		F4000002F4000000000000A1 /* CaptureSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4000001F4000000000000A1 /* CaptureSound.swift */; };
+		F4000003F4000000000000A1 /* CaptureSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4000001F4000000000000A1 /* CaptureSound.swift */; };
+		F5000003F5000000000000A1 /* CaptureSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5000001F5000000000000A1 /* CaptureSoundTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -279,6 +298,12 @@
 		B000001F2C50000000000001 /* DesignTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DesignTokens.swift; path = Sources/DocShot/Design/DesignTokens.swift; sourceTree = "<group>"; };
 		B00000202C50000000000001 /* MarkView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkView.swift; path = Sources/DocShot/Design/MarkView.swift; sourceTree = "<group>"; };
 		B00000212C50000000000001 /* mark.svg */ = {isa = PBXFileReference; lastKnownFileType = text.xml; name = mark.svg; path = Sources/DocShot/Resources/mark.svg; sourceTree = "<group>"; };
+		5D0000015D00000000000001 /* Shutter.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = Shutter.wav; path = Sources/DocShot/Resources/Sounds/Shutter.wav; sourceTree = "<group>"; };
+		5D0000025D00000000000001 /* Flick.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = Flick.wav; path = Sources/DocShot/Resources/Sounds/Flick.wav; sourceTree = "<group>"; };
+		5D0000035D00000000000001 /* Curtain.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = Curtain.wav; path = Sources/DocShot/Resources/Sounds/Curtain.wav; sourceTree = "<group>"; };
+		5D0000045D00000000000001 /* Rise.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = Rise.wav; path = Sources/DocShot/Resources/Sounds/Rise.wav; sourceTree = "<group>"; };
+		5D0000055D00000000000001 /* Cue.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = Cue.wav; path = Sources/DocShot/Resources/Sounds/Cue.wav; sourceTree = "<group>"; };
+		5D0000065D00000000000001 /* Reel.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; name = Reel.wav; path = Sources/DocShot/Resources/Sounds/Reel.wav; sourceTree = "<group>"; };
 		B00000222C50000000000001 /* OutputFolderServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OutputFolderServiceTests.swift; path = Tests/DocShotTests/OutputFolderServiceTests.swift; sourceTree = "<group>"; };
 		B00000232C50000000000001 /* ExportSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ExportSize.swift; path = Sources/DocShot/Models/ExportSize.swift; sourceTree = "<group>"; };
 		B00000242C50000000000001 /* ExportSizeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ExportSizeTests.swift; path = Tests/DocShotTests/ExportSizeTests.swift; sourceTree = "<group>"; };
@@ -368,6 +393,11 @@
 		C2000018C2000000000000A1 /* PasteboardReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = PasteboardReaderTests.swift; path = Tests/DocShotTests/PasteboardReaderTests.swift; sourceTree = "<group>"; };
 		C2000020C2000000000000A1 /* ClipboardHistoryControllerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ClipboardHistoryControllerTests.swift; path = Tests/DocShotTests/ClipboardHistoryControllerTests.swift; sourceTree = "<group>"; };
 		C2000900C2000000000000A1 /* ClipboardKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = Packages/ClipboardKit; sourceTree = "<group>"; };
+		F1000001F1000000000000A1 /* SelectionOverlayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SelectionOverlayTests.swift; path = Tests/DocShotTests/SelectionOverlayTests.swift; sourceTree = "<group>"; };
+		F2000001F2000000000000A1 /* DiscardCapturePrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiscardCapturePrompt.swift; path = Sources/DocShot/Models/DiscardCapturePrompt.swift; sourceTree = "<group>"; };
+		F3000001F3000000000000A1 /* DiscardCapturePromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiscardCapturePromptTests.swift; path = Tests/DocShotTests/DiscardCapturePromptTests.swift; sourceTree = "<group>"; };
+		F4000001F4000000000000A1 /* CaptureSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSound.swift; path = Sources/DocShot/Models/CaptureSound.swift; sourceTree = "<group>"; };
+		F5000001F5000000000000A1 /* CaptureSoundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSoundTests.swift; path = Tests/DocShotTests/CaptureSoundTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -396,6 +426,25 @@
 			files = (
 				990000022C50000000000001 /* Assets.xcassets in Resources */,
 				990000032C50000000000001 /* mark.svg in Resources */,
+				5D0001015D00000000000001 /* Shutter.wav in Resources */,
+				5D0001025D00000000000001 /* Flick.wav in Resources */,
+				5D0001035D00000000000001 /* Curtain.wav in Resources */,
+				5D0001045D00000000000001 /* Rise.wav in Resources */,
+				5D0001055D00000000000001 /* Cue.wav in Resources */,
+				5D0001065D00000000000001 /* Reel.wav in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5D0003005D00000000000001 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5D0002015D00000000000001 /* Shutter.wav in Resources */,
+				5D0002025D00000000000001 /* Flick.wav in Resources */,
+				5D0002035D00000000000001 /* Curtain.wav in Resources */,
+				5D0002045D00000000000001 /* Rise.wav in Resources */,
+				5D0002055D00000000000001 /* Cue.wav in Resources */,
+				5D0002065D00000000000001 /* Reel.wav in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -414,6 +463,8 @@
 		100000000000000000000003 /* Sources */ = {
 			isa = PBXGroup;
 			children = (
+				F4000001F4000000000000A1 /* CaptureSound.swift */,
+				F2000001F2000000000000A1 /* DiscardCapturePrompt.swift */,
 				B00000012C50000000000001 /* DocShotApp.swift */,
 				B00000022C50000000000001 /* Annotation.swift */,
 				B00000032C50000000000001 /* AnnotationTool.swift */,
@@ -459,6 +510,12 @@
 				B000001F2C50000000000001 /* DesignTokens.swift */,
 				B00000202C50000000000001 /* MarkView.swift */,
 				B00000212C50000000000001 /* mark.svg */,
+				5D0000015D00000000000001 /* Shutter.wav */,
+				5D0000025D00000000000001 /* Flick.wav */,
+				5D0000035D00000000000001 /* Curtain.wav */,
+				5D0000045D00000000000001 /* Rise.wav */,
+				5D0000055D00000000000001 /* Cue.wav */,
+				5D0000065D00000000000001 /* Reel.wav */,
 				B000000C2C50000000000001 /* CaptureCoordinator.swift */,
 				B000000D2C50000000000001 /* SelectionOverlayWindow.swift */,
 				B000000E2C50000000000001 /* SelectionOverlayView.swift */,
@@ -512,6 +569,9 @@
 		100000000000000000000004 /* Tests */ = {
 			isa = PBXGroup;
 			children = (
+				F5000001F5000000000000A1 /* CaptureSoundTests.swift */,
+				F3000001F3000000000000A1 /* DiscardCapturePromptTests.swift */,
+				F1000001F1000000000000A1 /* SelectionOverlayTests.swift */,
 				B00000152C50000000000001 /* DisplayGeometryTests.swift */,
 				B00000162C50000000000001 /* AnnotationModelTests.swift */,
 				C0500005C0500000000000A1 /* GlobalShortcutTests.swift */,
@@ -605,6 +665,7 @@
 			buildPhases = (
 				S00000022C50000000000001 /* Sources */,
 				F00000022C50000000000001 /* Frameworks */,
+				5D0003005D00000000000001 /* Resources */,
 			);
 			buildRules = (
 			);
@@ -661,6 +722,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F4000002F4000000000000A1 /* CaptureSound.swift in Sources */,
+				F2000002F2000000000000A1 /* DiscardCapturePrompt.swift in Sources */,
 				A00000912C50000000000001 /* VideoEditorMath.swift in Sources */,
 				A00000922C50000000000001 /* VideoEditorViewModel.swift in Sources */,
 				A00000932C50000000000001 /* VideoPlayerPreviewView.swift in Sources */,
@@ -765,6 +828,11 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				F5000003F5000000000000A1 /* CaptureSoundTests.swift in Sources */,
+				F4000003F4000000000000A1 /* CaptureSound.swift in Sources */,
+				F3000003F3000000000000A1 /* DiscardCapturePromptTests.swift in Sources */,
+				F2000003F2000000000000A1 /* DiscardCapturePrompt.swift in Sources */,
+				F1000003F1000000000000A1 /* SelectionOverlayTests.swift in Sources */,
 				4FF1ED9130111159009B2696 /* VideoEditorMath.swift in Sources */,
 				4FF1ED9830111159009B2696 /* VideoEditorMathTests.swift in Sources */,
 				4FF1ED9930111159009B2696 /* VideoEditorViewModelTests.swift in Sources */,
@@ -889,7 +957,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 7;
 				MARKETING_VERSION = 1.1.0;
 				DEVELOPMENT_TEAM = DVV9Z7Q7B9;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -910,7 +978,7 @@
 				CLANG_ENABLE_MODULES = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 5;
+				CURRENT_PROJECT_VERSION = 7;
 				MARKETING_VERSION = 1.1.0;
 				DEVELOPMENT_TEAM = DVV9Z7Q7B9;
 				ENABLE_HARDENED_RUNTIME = YES;

@@ -14,7 +14,7 @@ public enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
     
     public var systemImage: String {
         switch self {
-        case .select: return "arrow.triangle.2.circlepath"
+        case .select: return "cursorarrow"
         case .arrow: return "arrow.up.right"
         case .rectangle: return "square"
         case .ellipse: return "circle"
@@ -58,6 +58,7 @@ public enum EditorKeyCommand: Equatable, Sendable {
 
     public static let returnKeyCode: UInt16 = 36
     public static let keypadEnterKeyCode: UInt16 = 76
+    public static let escapeKeyCode: UInt16 = 53
 
     /// - Parameters:
     ///   - hasCommandModifiers: Command, Option or Control is held. Those chords belong to

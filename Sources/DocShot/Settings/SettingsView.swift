@@ -775,6 +775,10 @@ struct SavingSettingsGroup: View {
 struct CaptureSettingsView: View {
     @ObservedObject private var themeController = ThemeController.shared
     @State private var includeCursor: Bool = UserDefaults.standard.bool(forKey: "DocShotIncludeCursor")
+    @State private var playCaptureSound: Bool = CaptureSound.isEnabled()
+    @State private var screenshotSound: String = CaptureSound.screenshotSound()
+    @State private var playRecordingSound: Bool = CaptureSound.isRecordingEnabled()
+    @State private var recordingSound: String = CaptureSound.recordingSound()
     @State private var recordSystemAudio: Bool = UserDefaults.standard.bool(forKey: "DocShotRecordSystemAudio")
     @State private var recordCursor: Bool = UserDefaults.standard.bool(forKey: "DocShotRecordIncludeCursor")
     @State private var recordFrameRate: Int = {
@@ -784,43 +788,98 @@ struct CaptureSettingsView: View {
 
     var body: some View {
         SettingsPage {
-            SettingsGroup(title: "Screenshots") {
-                SettingsToggleRow(
-                    title: "Include the pointer",
-                    detail: "Screenshots show the mouse pointer. Off by default.",
-                    accessibilityName: "Include the pointer in screenshots",
-                    isOn: $includeCursor
-                )
-            }
-            SettingsGroup(title: "Recordings") {
-                SettingsToggleRow(
-                    title: "Include system audio",
-                    detail: "Captured only after you choose Record. Microphone audio is not available yet.",
-                    isOn: $recordSystemAudio
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    title: "Include the pointer",
-                    accessibilityName: "Include the pointer in recordings",
-                    isOn: $recordCursor
-                )
-                SettingsDivider()
-                SettingsPickerRow(title: "Frame rate", detail: "The most frames a second.", selection: $recordFrameRate) {
-                    Text("30 fps").tag(30)
-                }
-            }
+            screenshotsGroup
+            recordingsGroup
         }
         .onChange(of: includeCursor) { _, value in UserDefaults.standard.set(value, forKey: "DocShotIncludeCursor") }
+        .onChange(of: playCaptureSound) { _, value in UserDefaults.standard.set(value, forKey: CaptureSound.defaultsKey) }
         .onChange(of: recordSystemAudio) { _, value in UserDefaults.standard.set(value, forKey: "DocShotRecordSystemAudio") }
         .onChange(of: recordCursor) { _, value in UserDefaults.standard.set(value, forKey: "DocShotRecordIncludeCursor") }
         .onChange(of: recordFrameRate) { _, value in UserDefaults.standard.set(value, forKey: "DocShotRecordingFrameRate") }
-        .onAppear {
-            includeCursor = UserDefaults.standard.bool(forKey: "DocShotIncludeCursor")
-            recordSystemAudio = UserDefaults.standard.bool(forKey: "DocShotRecordSystemAudio")
-            recordCursor = UserDefaults.standard.bool(forKey: "DocShotRecordIncludeCursor")
-            let saved = UserDefaults.standard.integer(forKey: "DocShotRecordingFrameRate")
-            recordFrameRate = saved == 0 ? 30 : saved
+        .onAppear { reload() }
+    }
+
+    private var screenshotsGroup: some View {
+        SettingsGroup(title: "Screenshots") {
+            SettingsToggleRow(
+                title: "Include the pointer",
+                detail: "Screenshots show the mouse pointer. Off by default.",
+                accessibilityName: "Include the pointer in screenshots",
+                isOn: $includeCursor
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                title: "Play a sound",
+                detail: "A short sound when a screenshot is taken. Off by default.",
+                accessibilityName: "Play a sound when a screenshot is taken",
+                isOn: $playCaptureSound
+            )
+            SettingsDivider()
+            SettingsPickerRow(title: "Sound", selection: $screenshotSound) {
+                ForEach(CaptureSound.screenshotSounds, id: \.self) { Text($0).tag($0) }
+            }
+            .disabled(!playCaptureSound)
         }
+        .onChange(of: screenshotSound) { _, value in storeScreenshotSound(value) }
+    }
+
+    private var recordingsGroup: some View {
+        SettingsGroup(title: "Recordings") {
+            SettingsToggleRow(
+                title: "Include system audio",
+                detail: "Captured only after you choose Record. Microphone audio is not available yet.",
+                isOn: $recordSystemAudio
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                title: "Include the pointer",
+                accessibilityName: "Include the pointer in recordings",
+                isOn: $recordCursor
+            )
+            SettingsDivider()
+            SettingsPickerRow(title: "Frame rate", detail: "The most frames a second.", selection: $recordFrameRate) {
+                Text("30 fps").tag(30)
+            }
+            SettingsDivider()
+            SettingsToggleRow(
+                title: "Play a sound",
+                detail: "A short sound when a recording starts. Off by default.",
+                accessibilityName: "Play a sound when a recording starts",
+                isOn: $playRecordingSound
+            )
+            SettingsDivider()
+            SettingsPickerRow(title: "Sound", selection: $recordingSound) {
+                ForEach(CaptureSound.recordingSounds, id: \.self) { Text($0).tag($0) }
+            }
+            .disabled(!playRecordingSound)
+        }
+        .onChange(of: playRecordingSound) { _, value in UserDefaults.standard.set(value, forKey: CaptureSound.recordingDefaultsKey) }
+        .onChange(of: recordingSound) { _, value in storeRecordingSound(value) }
+    }
+
+    /// A new choice plays once as a preview; reloading the stored value on appear does not.
+    private func storeScreenshotSound(_ value: String) {
+        let changed = value != CaptureSound.screenshotSound()
+        UserDefaults.standard.set(value, forKey: CaptureSound.screenshotSoundKey)
+        if changed { CaptureSound.play(value) }
+    }
+
+    private func storeRecordingSound(_ value: String) {
+        let changed = value != CaptureSound.recordingSound()
+        UserDefaults.standard.set(value, forKey: CaptureSound.recordingSoundKey)
+        if changed { CaptureSound.play(value) }
+    }
+
+    private func reload() {
+        includeCursor = UserDefaults.standard.bool(forKey: "DocShotIncludeCursor")
+        playCaptureSound = CaptureSound.isEnabled()
+        screenshotSound = CaptureSound.screenshotSound()
+        playRecordingSound = CaptureSound.isRecordingEnabled()
+        recordingSound = CaptureSound.recordingSound()
+        recordSystemAudio = UserDefaults.standard.bool(forKey: "DocShotRecordSystemAudio")
+        recordCursor = UserDefaults.standard.bool(forKey: "DocShotRecordIncludeCursor")
+        let saved = UserDefaults.standard.integer(forKey: "DocShotRecordingFrameRate")
+        recordFrameRate = saved == 0 ? 30 : saved
     }
 }
 

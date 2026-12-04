@@ -117,7 +117,7 @@ public final class DisplaySnapshotService: ObservableObject {
 
     /// Describes every connected screen in global Core Graphics space, at its own backing scale.
     public static func descriptorsForConnectedScreens() -> [DisplayDescriptor] {
-        let mainScreenHeight = NSScreen.main?.frame.height ?? 0
+        let mainScreenHeight = DisplayGeometry.primaryScreenHeight() ?? 0
 
         return NSScreen.screens.compactMap { screen in
             guard let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID else {

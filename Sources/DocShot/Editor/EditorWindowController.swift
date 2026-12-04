@@ -91,6 +91,11 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         CaptureCoordinator.shared.finishEditing()
     }
     
+    #if DEBUG
+    /// For the editor debug hooks only.
+    var debugViewModel: EditorViewModel? { viewModel }
+    #endif
+
     public func windowWillClose(_ notification: Notification) {
         closeEditor()
     }

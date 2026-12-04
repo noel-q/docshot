@@ -93,3 +93,32 @@ public final class SpaceChangeObserver {
         token = nil
     }
 }
+
+/// Tells an open screenshot selector that a display was added, removed, moved or resized. The
+/// selector's overlays, the height it flips coordinates against and its window list all depend
+/// on the display layout, so it must rebuild them or highlights land in the wrong place.
+@MainActor
+public final class ScreenParametersObserver {
+    private let center: NotificationCenter
+    private var token: NSObjectProtocol?
+
+    public init(center: NotificationCenter = .default) {
+        self.center = center
+    }
+
+    public var isObserving: Bool { token != nil }
+
+    public func start(_ onChange: @escaping @MainActor @Sendable () -> Void) {
+        stop()
+        token = center.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { onChange() }
+        }
+    }
+
+    public func stop() {
+        if let token { center.removeObserver(token) }
+        token = nil
+    }
+}

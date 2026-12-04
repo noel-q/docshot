@@ -347,6 +347,10 @@ enum ClipboardDebugHooks {
                 }
                 return
             }
+            if command.hasPrefix("editor-") {
+                // The image editor's own hooks (EditorDebugHooks, in EditorView.swift).
+                return EditorDebugHooks.run(command) { writeState($0) }
+            }
             if command.hasPrefix("readme-") {
                 // README pictures: made-up content only (no wallpaper, no names, no real paths).
                 guard !(ProcessInfo.processInfo.environment["DOCSHOT_DEBUG_STORE"] ?? "").isEmpty else {

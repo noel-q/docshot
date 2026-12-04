@@ -20,6 +20,8 @@
     "Sources/DocShot/Models/AnnotationTool.swift",
     "Sources/DocShot/Models/CaptureActivityPolicy.swift",
     "Sources/DocShot/Models/CaptureState.swift",
+    "Sources/DocShot/Models/DiscardCapturePrompt.swift",
+    "Sources/DocShot/Models/CaptureSound.swift",
     "Sources/DocShot/Models/ColorSample.swift",
     "Sources/DocShot/Models/DisplayGeometry.swift",
     "Sources/DocShot/Models/DisplaySnapshot.swift",
@@ -127,6 +129,12 @@
       "file": "Tests/DocShotTests/VideoEditorViewModelTests.swift",
       "testCount": 8,
       "reason": "VideoEditorViewModel is app-only: it consumes app-module UI and coordinator types, so its tests run under SwiftPM only."
+    },
+    {
+      "suite": "Selection overlay first click",
+      "file": "Tests/DocShotTests/SelectionOverlayTests.swift",
+      "testCount": 1,
+      "reason": "FirstMouseHostingView lives with the selector window, which is app-only: the hostless Xcode test bundle links no app binary, so it has nothing to link against there."
     }
   ]
 }

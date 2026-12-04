@@ -34,3 +34,13 @@ public final class SelectionOverlayWindow: NSPanel {
         return true
     }
 }
+
+/// Hosts the selector's SwiftUI view and takes the first click. The selector opens over another
+/// app's window from a global shortcut, so DocShot is not active; by default AppKit spends that
+/// first mouse-down making the panel key and never delivers it, and the user has to click once
+/// before a drag starts. Accepting it lets the first press start a region drag or pick a window.
+public final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override public func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+}

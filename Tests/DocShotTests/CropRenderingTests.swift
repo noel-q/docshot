@@ -124,4 +124,49 @@ struct CropRenderingTests {
         #expect(uncovered.g > 200)
         #expect(uncovered.b > 200)
     }
+
+    @Test("A text box's fill, border and text all reach the exported image")
+    func testTextFillBorderAndTextRender() throws {
+        let base = createWhiteTestImage(width: 400, height: 200)
+        let item = AnnotationItem(
+            type: .text(rect: CGRect(x: 50, y: 40, width: 300, height: 100), text: "WWWW", fontSize: 48),
+            color: .blue, textFill: .yellow, textBorder: true
+        )
+        let png = try #require(ImageRenderer.shared.renderFlattenedPNG(baseImage: base, annotations: [item]))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+
+        // Border, in the text colour, just inside the box's edge (top-left origin).
+        let border = try #require(getPixelColor(cgImage: image, x: 51, y: 90))
+        #expect(border.b > 180 && border.r < 120, "border at (51, 90): \(border)")
+        // Fill inside the border, below the text.
+        let fill = try #require(getPixelColor(cgImage: image, x: 300, y: 130))
+        #expect(fill.r > 200 && fill.g > 160 && fill.b < 80, "fill at (300, 130): \(fill)")
+        // Outside the box the picture is untouched.
+        let outside = try #require(getPixelColor(cgImage: image, x: 20, y: 20))
+        #expect(outside.r > 240 && outside.g > 240 && outside.b > 240)
+
+        // Text: some blue pixels in the first line, inside the padding.
+        let padding = Int(TextBoxLayout.padding(fontSize: 48, boxed: true))
+        var bluePixels = 0
+        for x in stride(from: 50 + padding, to: 300, by: 2) {
+            for y in stride(from: 40 + padding, to: 40 + padding + 50, by: 2) {
+                if let p = getPixelColor(cgImage: image, x: x, y: y), p.b > 150, p.r < 120, p.g < 160 { bluePixels += 1 }
+            }
+        }
+        #expect(bluePixels > 50, "text drawn into the export: \(bluePixels) blue samples")
+    }
+
+    @Test("Plain text with no fill or border leaves the picture behind it")
+    func testPlainTextHasNoBox() throws {
+        let base = createWhiteTestImage(width: 400, height: 200)
+        let item = AnnotationItem(type: .text(rect: CGRect(x: 50, y: 40, width: 300, height: 100), text: "Hi", fontSize: 24), color: .red)
+        let png = try #require(ImageRenderer.shared.renderFlattenedPNG(baseImage: base, annotations: [item]))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let corner = try #require(getPixelColor(cgImage: image, x: 51, y: 41))
+        #expect(corner.r > 240 && corner.g > 240 && corner.b > 240)
+        let empty = try #require(getPixelColor(cgImage: image, x: 300, y: 130))
+        #expect(empty.r > 240 && empty.g > 240 && empty.b > 240)
+    }
 }

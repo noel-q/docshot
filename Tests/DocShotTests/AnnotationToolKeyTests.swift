@@ -1,5 +1,6 @@
 import Testing
 import Foundation
+import AppKit
 @testable import DocShot
 
 @Suite("Annotation Tool Key Map Tests")
@@ -20,6 +21,14 @@ struct AnnotationToolKeyTests {
         #expect(String(tool.shortcutKey) == key)
         #expect(AnnotationTool.tool(forKey: key) == tool)
         #expect(AnnotationTool.tool(forKey: key.lowercased()) == tool)
+    }
+
+    @Test("The select tool shows a pointer, and every tool icon exists on this macOS")
+    func testToolIconsExist() {
+        #expect(AnnotationTool.select.systemImage == "cursorarrow")
+        for tool in AnnotationTool.allCases {
+            #expect(NSImage(systemSymbolName: tool.systemImage, accessibilityDescription: nil) != nil, "\(tool)")
+        }
     }
 
     @Test("Every tool has a distinct key")

@@ -110,8 +110,8 @@ public final class ImageRenderer: @unchecked Sendable {
                 drawRectangle(context: context, rect: rect, color: item.color.nsColor, strokeWidth: item.strokeWidth, isFilled: isFilled, height: CGFloat(height))
             case .ellipse(let rect, let isFilled):
                 drawEllipse(context: context, rect: rect, color: item.color.nsColor, strokeWidth: item.strokeWidth, isFilled: isFilled, height: CGFloat(height))
-            case .text(let rect, let text, let fontSize):
-                drawText(context: context, rect: rect, text: text, color: item.color.nsColor, fontSize: fontSize, height: CGFloat(height))
+            case .text(_, let text, let fontSize):
+                drawText(context: context, item: item, text: text, fontSize: fontSize, height: CGFloat(height))
             case .highlighter(let points):
                 drawHighlighter(context: context, points: points, color: item.color.nsColor, strokeWidth: item.strokeWidth, height: CGFloat(height))
             }
@@ -257,22 +257,40 @@ public final class ImageRenderer: @unchecked Sendable {
         context.restoreGState()
     }
     
-    private func drawText(context: CGContext, rect: CGRect, text: String, color: NSColor, fontSize: CGFloat, height: CGFloat) {
+    /// A text box as the canvas draws it: the fill, the border inside the box's edge, then the
+    /// text inside its padding (TextBoxLayout).
+    private func drawText(context: CGContext, item: AnnotationItem, text: String, fontSize: CGFloat, height: CGFloat) {
+        func flipped(_ rect: CGRect) -> CGRect {
+            CGRect(x: rect.minX, y: height - rect.minY - rect.height, width: rect.width, height: rect.height)
+        }
+        let frame = item.boundingBox
+        let boxed = item.isBoxedText
+
         context.saveGState()
-        let norm = DisplayGeometry.normalizeRect(rect)
-        let cgRect = CGRect(x: norm.origin.x, y: height - norm.origin.y - norm.height, width: norm.width, height: norm.height)
-        
-        let paragraphStyle = NSMutableParagraphStyle()
-        paragraphStyle.alignment = .left
-        
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.systemFont(ofSize: fontSize, weight: .bold),
-            .foregroundColor: color,
-            .paragraphStyle: paragraphStyle
-        ]
-        
-        let nsString = text as NSString
-        nsString.draw(in: cgRect, withAttributes: attributes)
+        if let fill = item.textFill {
+            context.setFillColor(fill.nsColor.cgColor)
+            context.fill(flipped(frame))
+        }
+        if item.textBorder {
+            let borderWidth = TextBoxLayout.borderWidth(fontSize: fontSize)
+            context.setStrokeColor(item.color.nsColor.cgColor)
+            context.setLineWidth(borderWidth)
+            context.stroke(flipped(frame).insetBy(dx: borderWidth / 2, dy: borderWidth / 2))
+        }
+
+        if !text.isEmpty {
+            // Text drawing goes through AppKit, so it needs this context made current; without
+            // it the text lands in whatever context happens to be current, or nowhere.
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+            let textRect = TextBoxLayout.textRect(in: frame, fontSize: fontSize, boxed: boxed)
+            (text as NSString).draw(
+                with: flipped(textRect),
+                options: [.usesLineFragmentOrigin, .usesFontLeading],
+                attributes: TextBoxLayout.attributes(fontSize: fontSize, color: item.color.nsColor)
+            )
+            NSGraphicsContext.restoreGraphicsState()
+        }
         context.restoreGState()
     }
     

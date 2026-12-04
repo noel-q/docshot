@@ -26,6 +26,14 @@ public final class CaptureCoordinator: ObservableObject {
     /// A Space change arrived while a refresh was running: refresh once more when it ends.
     private var needsRefreshAgain = false
     private let spaceObserver = SpaceChangeObserver()
+    private let screenObserver = ScreenParametersObserver()
+
+    /// The primary display's height, which every Cocoa to Core Graphics flip in the selector
+    /// uses. Read again when the session opens its overlays and when the display layout changes.
+    private var primaryScreenHeight: CGFloat = 0
+    /// The display frames the open overlays were made for, to tell a real layout change from a
+    /// screen-parameters notification that changed nothing the selector depends on.
+    private var overlayScreenFrames: [CGRect] = []
 
     /// The app that was frontmost when the capture was requested. The preview thumbnail hands
     /// focus back to it after anything that brings DocShot forward.
@@ -129,19 +137,10 @@ public final class CaptureCoordinator: ObservableObject {
 
         let thumbnailShowing = PreviewThumbnailController.shared.isShowing
 
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        if thumbnailShowing {
-            alert.messageText = "Discard Current Screenshot?"
-            alert.informativeText = "Starting a new capture will discard the screenshot waiting in the DocShot preview."
-        } else {
-            alert.messageText = "Discard Current Edits?"
-            alert.informativeText = "Starting a new capture will discard the screenshot and annotations currently open in DocShot."
-        }
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Start New Capture")
+        // Return chooses Start New Capture; Escape cancels.
+        let alert = DiscardCapturePrompt(thumbnailShowing: thumbnailShowing).makeAlert()
 
-        guard alert.runModal() == .alertSecondButtonReturn else {
+        guard DiscardCapturePrompt.startsNewCapture(alert.runModal()) else {
             // Cancel leaves the capture where it was. With the thumbnail up, focus goes back to
             // the user's app and the thumbnail gets its keys again; the editor stays as before.
             if thumbnailShowing {
@@ -172,11 +171,11 @@ public final class CaptureCoordinator: ObservableObject {
         self.eligibleWindows = WindowDiscoveryService.shared.getEligibleWindows()
         self.state = .selecting
 
-        guard let mainScreen = NSScreen.main else {
+        guard let primaryHeight = DisplayGeometry.primaryScreenHeight() else {
             self.state = .idle
             return
         }
-        let mainScreenHeight = mainScreen.frame.height
+        primaryScreenHeight = primaryHeight
 
         selectionGeneration += 1
         let generation = selectionGeneration
@@ -185,7 +184,7 @@ public final class CaptureCoordinator: ObservableObject {
         //    A local monitor only sees events routed to DocShot, so Escape is *also* registered
         //    as a temporary global hotkey: until the overlay exists there is no DocShot window
         //    to receive the key. It is released below on every path.
-        setupMonitors(mainScreenHeight: mainScreenHeight)
+        setupMonitors()
         let escapeToken = escapeSession.begin { [weak self] in
             self?.cancelCapture()
         }
@@ -216,26 +215,35 @@ public final class CaptureCoordinator: ObservableObject {
             eligibleWindows = WindowDiscoveryService.shared.getEligibleWindows()
         }
 
-        // 6. Only now do overlays exist.
-        presentOverlays(mainScreenHeight: mainScreenHeight)
+        // 6. Only now do overlays exist. Windows and the display layout are read again first:
+        //    either can change while the picture is taken, and the highlight must match them.
+        guard let currentHeight = DisplayGeometry.primaryScreenHeight() else {
+            cancelCapture()
+            return
+        }
+        primaryScreenHeight = currentHeight
+        eligibleWindows = WindowDiscoveryService.shared.getEligibleWindows()
+        presentOverlays()
+        updateHoveredWindow()
     }
 
     /// `markReady` false leaves the snapshot service told that no overlay is up, so a picture
     /// for the colour readout can still be taken after the selector appears. DocShot's windows
     /// are excluded from that picture, so the selector's dimming is never in it.
-    private func presentOverlays(mainScreenHeight: CGFloat, fadeIn: Bool = false, markReady: Bool = true) {
+    private func presentOverlays(fadeIn: Bool = false, markReady: Bool = true) {
         var newOverlays: [SelectionOverlayWindow] = []
         let fades = fadeIn && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
 
+        overlayScreenFrames = NSScreen.screens.map(\.frame)
         for screen in NSScreen.screens {
             let overlay = SelectionOverlayWindow(contentRect: screen.frame, screen: screen, staysOnItsSpace: true)
 
-            let hostView = NSHostingView(
+            let hostView = FirstMouseHostingView(
                 rootView: SelectionOverlayView(
                     coordinator: self,
                     readout: colorReadout,
                     screenFrame: screen.frame,
-                    mainScreenHeight: mainScreenHeight,
+                    mainScreenHeight: primaryScreenHeight,
                     onCancel: { [weak self] in
                         self?.cancelCapture()
                     },
@@ -243,7 +251,7 @@ public final class CaptureCoordinator: ObservableObject {
                         self?.performWindowCapture(window)
                     },
                     onSelectRegion: { [weak self] cocoaRect in
-                        self?.performRegionCapture(cocoaRect, mainScreenHeight: mainScreenHeight)
+                        self?.performRegionCapture(cocoaRect)
                     }
                 )
             )
@@ -271,7 +279,7 @@ public final class CaptureCoordinator: ObservableObject {
     /// Re-captures every display without ending the selection session, for when the screen has
     /// changed since the overlay opened. Overlays are hidden for the duration so the refreshed
     /// snapshot cannot contain them.
-    private func refreshSnapshots(mainScreenHeight: CGFloat) {
+    private func refreshSnapshots() {
         guard state == .selecting, !overlayWindows.isEmpty, !isRefreshingSnapshots else { return }
 
         isRefreshingSnapshots = true
@@ -310,12 +318,12 @@ public final class CaptureCoordinator: ObservableObject {
             // The windows may have changed too (another Space is in front), so the highlight
             // and the window capture must use the new list, not the one from the first press.
             self.eligibleWindows = WindowDiscoveryService.shared.getEligibleWindows()
-            self.updateHoveredWindow(mainScreenHeight: mainScreenHeight)
+            self.updateHoveredWindow()
 
             if self.needsRefreshAgain {
                 // The Space changed while this picture was taken: move to the new Space.
                 self.needsRefreshAgain = false
-                self.handleSpaceChange(mainScreenHeight: mainScreenHeight)
+                self.handleSpaceChange()
                 return
             }
 
@@ -329,7 +337,7 @@ public final class CaptureCoordinator: ObservableObject {
     /// The user moved to another Space while the selector was open. The old selector stays on
     /// the Space it opened on (it slid away with it), so nothing is hidden or reshown on screen:
     /// read the new Space's windows, fade a new selector in, then take its picture.
-    private func handleSpaceChange(mainScreenHeight: CGFloat) {
+    private func handleSpaceChange() {
         guard state == .selecting else { return }
         if isRefreshingSnapshots || overlayWindows.isEmpty {
             // Still taking a picture (the first one, or a refresh): take another after it.
@@ -351,8 +359,8 @@ public final class CaptureCoordinator: ObservableObject {
         // The selector shows the live screen; the picture only feeds the colour readout. So the
         // new selector appears at once with the new Space's windows, and the picture follows.
         eligibleWindows = WindowDiscoveryService.shared.getEligibleWindows()
-        presentOverlays(mainScreenHeight: mainScreenHeight, fadeIn: true, markReady: false)
-        updateHoveredWindow(mainScreenHeight: mainScreenHeight)
+        presentOverlays(fadeIn: true, markReady: false)
+        updateHoveredWindow()
 
         Task { [weak self] in
             guard let self else { return }
@@ -371,13 +379,35 @@ public final class CaptureCoordinator: ObservableObject {
             if self.needsRefreshAgain {
                 // The Space changed again while this picture was taken.
                 self.needsRefreshAgain = false
-                self.handleSpaceChange(mainScreenHeight: mainScreenHeight)
+                self.handleSpaceChange()
             }
         }
     }
 
-    private func updateHoveredWindow(mainScreenHeight: CGFloat) {
-        let location = DisplayGeometry.cocoaToCGPoint(NSEvent.mouseLocation, mainScreenHeight: mainScreenHeight)
+    /// A display was added, removed, moved or resized while the selector was open. The overlays
+    /// were sized for the old layout and the flip height may have changed, so rebuild the
+    /// selector the same way a Space change does: new overlays, new window list, new picture.
+    private func handleScreenParametersChange() {
+        guard state == .selecting else { return }
+        let frames = NSScreen.screens.map(\.frame)
+        guard let height = DisplayGeometry.primaryScreenHeight(screenFrames: frames) else {
+            cancelCapture()
+            return
+        }
+        // The notification also arrives for changes that move nothing (a colour profile, the
+        // Dock). Rebuilding then would throw away a region drag in progress, so skip it.
+        if !overlayWindows.isEmpty, !DisplayGeometry.displayLayoutChanged(
+            from: overlayScreenFrames, primaryHeight: primaryScreenHeight,
+            to: frames, primaryHeight: height
+        ) {
+            return
+        }
+        primaryScreenHeight = height
+        handleSpaceChange()
+    }
+
+    private func updateHoveredWindow() {
+        let location = DisplayGeometry.cocoaToCGPoint(NSEvent.mouseLocation, mainScreenHeight: primaryScreenHeight)
         let hovered = eligibleWindows.first { $0.boundsInCG.contains(location) }
         if hoveredWindow != hovered {
             hoveredWindow = hovered
@@ -412,7 +442,7 @@ public final class CaptureCoordinator: ObservableObject {
         colorReadout.clear()
     }
     
-    private func setupMonitors(mainScreenHeight: CGFloat) {
+    private func setupMonitors() {
         removeMonitors()
         
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown]) { [weak self] event in
@@ -421,20 +451,24 @@ public final class CaptureCoordinator: ObservableObject {
                 return nil
             }
             if event.keyCode == 15, event.modifierFlags.intersection(.deviceIndependentFlagsMask).isEmpty { // R
-                self?.refreshSnapshots(mainScreenHeight: mainScreenHeight)
+                self?.refreshSnapshots()
                 return nil
             }
             return event
         }
 
         spaceObserver.start { [weak self] in
-            self?.handleSpaceChange(mainScreenHeight: mainScreenHeight)
+            self?.handleSpaceChange()
+        }
+
+        screenObserver.start { [weak self] in
+            self?.handleScreenParametersChange()
         }
 
         mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
             guard let self = self, self.state == .selecting else { return event }
             let mouseLocationInCocoa = NSEvent.mouseLocation
-            let mouseLocationInCG = DisplayGeometry.cocoaToCGPoint(mouseLocationInCocoa, mainScreenHeight: mainScreenHeight)
+            let mouseLocationInCG = DisplayGeometry.cocoaToCGPoint(mouseLocationInCocoa, mainScreenHeight: self.primaryScreenHeight)
 
             let hovered = self.eligibleWindows.first { win in
                 win.boundsInCG.contains(mouseLocationInCG)
@@ -459,6 +493,7 @@ public final class CaptureCoordinator: ObservableObject {
     
     private func removeMonitors() {
         spaceObserver.stop()
+        screenObserver.stop()
         needsRefreshAgain = false
         if let monitor = mouseMonitor {
             NSEvent.removeMonitor(monitor)
@@ -480,7 +515,7 @@ public final class CaptureCoordinator: ObservableObject {
             
             do {
                 let cgImage = try await ScreenCaptureService.shared.captureWindow(windowID: window.id, boundsInCG: window.boundsInCG)
-                let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+                let primaryHeight = DisplayGeometry.primaryScreenHeight() ?? 0
                 let cocoaRect = DisplayGeometry.cgToCocoaRect(window.boundsInCG, mainScreenHeight: primaryHeight)
                 presentCapture(cgImage, capturedRect: cocoaRect)
             } catch {
@@ -489,11 +524,11 @@ public final class CaptureCoordinator: ObservableObject {
         }
     }
     
-    private func performRegionCapture(_ cocoaRect: CGRect, mainScreenHeight: CGFloat) {
+    private func performRegionCapture(_ cocoaRect: CGRect) {
         self.state = .capturing
         closeOverlays()
         
-        let cgRect = DisplayGeometry.cocoaToCGRect(cocoaRect, mainScreenHeight: mainScreenHeight)
+        let cgRect = DisplayGeometry.cocoaToCGRect(cocoaRect, mainScreenHeight: primaryScreenHeight)
         
         Task {
             CATransaction.flush()
@@ -524,6 +559,8 @@ public final class CaptureCoordinator: ObservableObject {
     /// `.editing` until the thumbnail or the editor it opens is done with the capture.
     private func presentCapture(_ image: CGImage, capturedRect: CGRect) {
         self.state = .editing
+        // Screenshots only: recordings never reach this point.
+        CaptureSound.playIfEnabled()
         // Captures (C4): kept while history is on; the editor adds its marks when it closes.
         captureRecording = Task { @MainActor in
             await ClipboardHistoryController.shared.recordScreenshot(image)

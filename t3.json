@@ -1,0 +1,27 @@
+{
+  "$schema": "https://t3.codes/schema/t3.json",
+  "defaultThreadEnvMode": "worktree",
+  "scripts": [
+    {
+      "name": "Setup",
+      "command": "cd \"${T3CODE_WORKTREE_PATH:-.}\" && swift package resolve",
+      "icon": "configure",
+      "runOnWorktreeCreate": true
+    },
+    {
+      "name": "Test (SwiftPM)",
+      "command": "swift test",
+      "icon": "test"
+    },
+    {
+      "name": "Check (before a PR)",
+      "command": "swift test && xcodebuild test -project DocShot.xcodeproj -scheme DocShot -destination 'platform=macOS' && ./Scripts/audit-test-parity.sh",
+      "icon": "build"
+    },
+    {
+      "name": "Test parity",
+      "command": "./Scripts/audit-test-parity.sh",
+      "icon": "lint"
+    }
+  ]
+}

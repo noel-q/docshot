@@ -8,3 +8,6 @@ xcuserdata/
 *.xcuserstate
 HANDOFF.md
 spikes/
+
+# Agent briefs and reports (private, local only)
+docs/briefs/

@@ -105,6 +105,10 @@ The following require the corresponding connected hardware or display mode and r
 - Negative-origin multi-display layout sampling and capture alignment.
 - P3/wide-gamut source comparison, including the expected sRGB-normalised colour result.
 
+The capture workflow in [MAC_CAPTURE_WORKFLOW.md](MAC_CAPTURE_WORKFLOW.md) has not been built or run on any Mac. Its first-build
+checklist is all still to do. It also changes parts of 2B above, so repeat those checks: refreshing the colours is now
+`Cmd+R` instead of `R`, and screenshots are copied automatically by default.
+
 ## Scope and Privacy
 
 2B colour sampling uses display snapshots during selection and presents a local readout only. It does not automatically write to the clipboard, save captures, retain a history, upload content, use cloud services, create accounts, or collect analytics.

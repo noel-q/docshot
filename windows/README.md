@@ -1,6 +1,6 @@
 # DocShot for Windows
 
-In development, for the two of us to use and test. There is no installer yet and builds aren't signed. Plans:
+In development, for the two of us to use and test. Builds aren't signed. Plans:
 [capture workflow](../docs/WINDOWS_CAPTURE_WORKFLOW.md) and [PR 19](https://github.com/noel-q/docshot/pull/19).
 
 ## Build and run
@@ -12,6 +12,19 @@ npm install
 npx tauri build --no-bundle
 .\src-tauri\target\release\docshot.exe
 ```
+
+### Make the installer
+
+`npx tauri build` also makes `src-tauri/target/release/bundle/nsis/DocShot_<version>_x64-setup.exe`. The first time, it
+downloads the installer tools (NSIS) from Tauri's GitHub and checks them.
+
+- It installs for the current user, in `%LOCALAPPDATA%\DocShot`, without asking for an administrator.
+- If WebView2 is missing, it downloads it from Microsoft. Windows 11 already has it.
+- Running a newer one over an older one updates it, closing DocShot first. Raise `version` in `tauri.conf.json` each time.
+- Uninstall from Settings > Apps. Settings are kept unless you tick the box to delete them.
+- As it isn't signed, Windows may say it protected your PC: choose **More info**, then **Run anyway**.
+
+## Use it
 
 DocShot lives in the system tray. Click its icon for a screenshot, or right-click for the menu.
 
@@ -58,6 +71,7 @@ only writes it when its output goes to a file.
 
 - Not tried: monitors at different scaling, HDR, and protected video, which Windows shows as black.
 - The pointer isn't included in captures.
+- It can't start with Windows by itself, and doesn't look for updates.
 - With Windows clipboard history on, a screenshot copied before it was redacted can stay under Win+V. Redact before finishing,
   or delete the old copy there.
 - No automated test covers how marks are drawn, including that blur and pixelate never show what a redaction under them hides.

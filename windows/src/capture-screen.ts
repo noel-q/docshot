@@ -68,31 +68,40 @@ export class CaptureScreen {
       this.changed()
     })
     // Changing the text's options doesn't end the typing.
+    // The scaling can change as the window moves onto the monitors.
+    addEventListener('resize', () => { this.fit(); if (this.session) this.changed() })
     this.typing.addEventListener('blur', e => { if (this.session?.typingAt && !this.toolbar.contains(e.relatedTarget)) this.endTyping() })
   }
 
   get active(): boolean { return this.session !== null }
 
-  open(frame: Frame, options: { previous?: readonly Mark[]; resume?: { from: Snapshot; mode: 'edit' | 'reselect' } } = {}): void {
-    const { width, height } = frame.picture
+  open(frame: Frame, options: { previous?: readonly Mark[]; keepRegion?: boolean; resume?: { from: Snapshot; mode: 'edit' | 'reselect' } } = {}): void {
     this.frame = frame
+    this.fit()
+    const { width, height } = frame.picture
     this.drawnMarks = null
-    for (const c of [this.picture, this.marks, this.live]) {
-      if (c.width !== width || c.height !== height) { c.width = width; c.height = height }
-      c.style.width = `${width / devicePixelRatio}px`
-      c.style.height = `${height / devicePixelRatio}px`
-    }
     this.picture.getContext('2d', { alpha: false })!.drawImage(frame.picture, 0, 0)
     this.session = new CaptureSession({
       desktop: { x: 0, y: 0, width, height },
       monitors: frame.monitors, windows: frame.windows, pointer: frame.pointer,
-      keepRegion: this.settings.keepRegion, style: this.settings.style, measure: measureText,
+      keepRegion: options.keepRegion || this.settings.keepRegion, style: this.settings.style, measure: measureText,
       ...(options.previous && { previous: options.previous }),
     })
     if (options.resume) this.session.resume(options.resume.from, options.resume.mode)
     document.body.classList.add('capturing')
     this.typing.hidden = true
     this.changed()
+  }
+
+  /** One picture pixel to one screen pixel, whatever scaling the monitor uses. */
+  private fit(): void {
+    if (!this.frame) return
+    const { width, height } = this.frame.picture
+    for (const c of [this.picture, this.marks, this.live]) {
+      if (c.width !== width || c.height !== height) { c.width = width; c.height = height }
+      c.style.width = `${width / devicePixelRatio}px`
+      c.style.height = `${height / devicePixelRatio}px`
+    }
   }
 
   private changed(): void {

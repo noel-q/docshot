@@ -23,9 +23,10 @@ export class PreviewCard {
   private readonly held: () => boolean
 
   /** `held` keeps the card up, such as while its settings are open. */
-  constructor(image: HTMLCanvasElement, settings: Settings, held: () => boolean, press: (action: CardAction, from: HTMLElement) => void) {
+  constructor(image: HTMLElement, settings: Settings, held: () => boolean, press: (action: CardAction, from: HTMLElement) => void) {
     this.settings = settings
     this.held = held
+    image.classList.add('shot')
     this.press = press
     const buttons = element('buttons', ...BUTTONS.map(([action, name, title, key]) =>
       button(`${title} (${key})`, `${icon(ICONS[action as keyof typeof ICONS])}<span>${name}</span><kbd>${key}</kbd>`, b => press(action, b))))
@@ -55,7 +56,7 @@ export class PreviewCard {
     if (!this.safe || this.element.hidden || this.settings.cardStays) return
     // Time spent behind a capture doesn't count: nobody could see the card then.
     this.timer = setTimeout(() => {
-      if (this.element.checkVisibility() && !this.held()) this.press('close', this.element)
+      if (this.element.checkVisibility() && !this.held() && !this.element.matches(':hover')) this.press('close', this.element)
       else this.wait()
     }, this.settings.cardSeconds * 1000)
   }

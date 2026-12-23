@@ -1,4 +1,5 @@
 import type { Point, Rect } from './core/geometry.ts'
+import type { CardAction } from './preview-card.ts'
 import type { Picture } from './render.ts'
 
 /** The frozen desktop and what was on it. All coordinates start at the picture's top left. */
@@ -9,11 +10,31 @@ export interface Frame {
   pointer: Point
 }
 
-/** What DocShot needs from the system round it: a browser for the demo, the desktop app later. */
+/** `region` picks and finishes, `edit` keeps the region open, and `monitor` takes the one under the pointer at once. */
+export type Mode = 'region' | 'edit' | 'monitor'
+
+/** The cards in the corner, wherever they are shown. */
+export interface Cards {
+  add(id: string, image: OffscreenCanvas): Promise<void>
+  /** `safe` says the picture has been copied, saved or pinned, so the card may go by itself. */
+  say(id: string, text: string, safe: boolean): void
+  hide(id: string): void
+  show(id: string): void
+  remove(id: string): void
+  onAction(act: (id: string, action: CardAction) => void): void
+}
+
+/** What DocShot needs from the system round it: a browser for the demo, or the desktop app. */
 export interface Host {
-  onShortcut(press: () => void): void
+  readonly cards: Cards
+  onShortcut(press: (mode: Mode) => void): void
   capture(): Promise<Frame>
-  copy(png: Blob): Promise<void>
+  /** Puts the capture screen in front, once it has been drawn. */
+  reveal(): Promise<void>
+  conceal(): Promise<void>
+  copy(image: OffscreenCanvas): Promise<void>
   /** False when the person backs out of choosing a file. */
-  save(png: Blob, name: string): Promise<boolean>
+  save(image: OffscreenCanvas, name: string): Promise<boolean>
+  /** `at` is where the picture was on the desktop. */
+  pin(image: OffscreenCanvas, at: Point): Promise<void>
 }

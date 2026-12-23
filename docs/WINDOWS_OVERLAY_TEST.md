@@ -7,7 +7,13 @@ this measures the engine and not Tauri itself; repeat the check once the Tauri s
 The test code is a local spike and isn't in the repo, like other `spikes/` folders. It saves no pictures. "Key to visible" starts at the capture and ends when the overlay's marker colour is read back off the real
 screen on every monitor.
 
-## Results, 23 December 2026
+## In the real app, 23 December 2026
+
+The Tauri app takes about 175 ms from shortcut to capture screen on the same PC, and 225 ms the first time in a debug
+build. The difference from the figures below is handing the picture to the page and drawing the toolbar. All 1,500 pixels
+sampled on screen matched.
+
+## Test results, 23 December 2026
 
 Two 1920 × 1080 monitors, RTX 5070 Ti, Windows 11. Pass mark: 250 ms, no flash, exact pixels.
 

@@ -1,5 +1,9 @@
 import type { Rect } from './core/geometry.ts'
+import { CardStack, canvasOf } from './card-stack.ts'
+import { $ } from './dom.ts'
 import type { Frame, Host } from './host.ts'
+import { pinImage } from './pin.ts'
+import type { CardAction } from './preview-card.ts'
 
 /** Runs DocShot in a plain browser against a made-up desktop: `npm run dev`. */
 export function demoHost(): Host {
@@ -17,16 +21,34 @@ export function demoHost(): Host {
   }
   show()
   addEventListener('resize', show)
+  let act: (id: string, action: CardAction) => void = () => {}
+  const stack = new CardStack((id, action) => act(id, action))
   return {
-    onShortcut(press) {
-      desktop.querySelector('button')!.addEventListener('click', press)
-      addEventListener('keydown', e => { if (e.key === 'F8') { e.preventDefault(); press() } })
+    cards: {
+      add: async (id, image) => stack.add(id, canvasOf(image)),
+      say: (id, text, safe) => stack.say(id, text, safe),
+      hide: id => stack.hide(id),
+      show: id => stack.show(id),
+      remove: id => stack.remove(id),
+      onAction: next => { act = next },
     },
+    onShortcut(press) {
+      desktop.querySelector('button')!.addEventListener('click', () => press('region'))
+      addEventListener('keydown', e => {
+        if (e.key === 'F8') { e.preventDefault(); press(e.shiftKey ? 'edit' : e.ctrlKey ? 'monitor' : 'region') } else stack.keydown(e)
+      })
+    },
+    // The page itself shows and hides the capture screen.
+    reveal: async () => {},
+    conceal: async () => {},
     capture: async () => fakeFrame(),
-    copy: png => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]),
-    async save(png, name) {
+    copy: async image => navigator.clipboard.write([new ClipboardItem({ 'image/png': await image.convertToBlob() })]),
+    async pin(image, at) {
+      $('pins').append(pinImage(canvasOf(image), { x: at.x / devicePixelRatio, y: at.y / devicePixelRatio }, devicePixelRatio))
+    },
+    async save(image, name) {
       const link = document.createElement('a')
-      link.href = URL.createObjectURL(png); link.download = name; link.click()
+      link.href = URL.createObjectURL(await image.convertToBlob()); link.download = name; link.click()
       setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
       return true
     },

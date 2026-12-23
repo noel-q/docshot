@@ -1,8 +1,8 @@
 # Windows capture workflow: research, feature list and plan
 
 **For:** the two of us deciding what DocShot for Windows should feel like, and what comes back to the Mac.
-**Status:** agreed, 23 December 2026. The overlay test has passed and the capture screen is being built on
-`windows/capture-workflow`.
+**Status:** agreed, 23 December 2026. The overlay test has passed. Steps 1 to 3 of section 6 are built on
+`windows/capture-workflow`; see [the Windows README](../windows/README.md) for how to run it and what is missing.
 **Reads with:** `docs/WINDOWS_TAURI_PLAN.md` ([PR 19](https://github.com/noel-q/docshot/pull/19)). That plan covers
 frameworks, recording, clipboard and release. This one covers what it leaves open: the moment between
 pressing the key and having the screenshot. Section 5 lists where the two disagree.

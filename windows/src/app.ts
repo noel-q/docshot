@@ -1,109 +1,109 @@
 import { type Capture, CaptureScreen } from './capture-screen.ts'
+import { contains } from './core/geometry.ts'
 import type { Mark } from './core/marks.ts'
-import { $, Popover } from './dom.ts'
-import type { Host } from './host.ts'
-import { pinImage } from './pin.ts'
-import { CARD_KEYS, type CardAction, PreviewCard } from './preview-card.ts'
-import { settingsPanel } from './settings-panel.ts'
-import { loadSettings, saveSettings } from './settings.ts'
+import type { Host, Mode } from './host.ts'
+import type { CardAction } from './preview-card.ts'
+import { flatten } from './render.ts'
+import { sharedSettings } from './settings.ts'
 
 /** Ties a capture to what happens after it. */
 export class App {
   private readonly host: Host
-  private readonly settings = loadSettings()
+  private readonly settings = sharedSettings()
   private readonly screen: CaptureScreen
   /** The last drawings, from a finished or cancelled capture, for bringing back onto a new one. */
   private lastMarks: readonly Mark[] = []
   /** The card whose capture is open again. It comes back if that is cancelled. */
-  private reopened: PreviewCard | null = null
+  private reopened: string | null = null
   private starting = false
-  private readonly popover = new Popover()
-  /** Every card still up, oldest first. */
-  private readonly cards = new Map<PreviewCard, Capture>()
+  /** The capture behind each card still up. */
+  private readonly captures = new Map<string, Capture>()
+  private nextCard = 1
 
   constructor(host: Host) {
     this.host = host
-    this.screen = new CaptureScreen(this.settings, (capture, marks) => this.ended(capture, marks))
-    host.onShortcut(() => void this.take())
-    addEventListener('keydown', e => this.key(e))
+    this.screen = new CaptureScreen(this.settings, (capture, marks) => void this.ended(capture, marks))
+    host.onShortcut(mode => void this.take(mode))
+    host.cards.onAction((id, action) => void this.after(action, id))
   }
 
-  private async take(): Promise<void> {
+  private async take(mode: Mode): Promise<void> {
     if (this.screen.active || this.starting) return
     this.starting = true
-    try { this.screen.open(await this.host.capture(), { previous: this.lastMarks }) } finally { this.starting = false }
+    try {
+      const frame = await this.host.capture()
+      if (mode === 'monitor') {
+        const region = frame.monitors.find(m => contains(m, frame.pointer)) ?? { x: 0, y: 0, width: frame.picture.width, height: frame.picture.height }
+        await this.finished({ action: 'copy', frame, region, image: flatten(frame.picture, [], region), snapshot: { marks: [], undo: [], redo: [], region } })
+        return
+      }
+      this.screen.open(frame, { previous: this.lastMarks, keepRegion: mode === 'edit' })
+      await this.host.reveal()
+    } finally { this.starting = false }
   }
 
-  /** Keys act on the card under the pointer, or on the newest. */
-  private key(e: KeyboardEvent): void {
-    // The key that finished a capture arrives here too, already handled.
-    if (e.defaultPrevented || e.repeat || this.screen.active || e.target instanceof HTMLInputElement) return
-    if (e.key === 'Escape' && this.popover.open) { this.popover.close(); return }
-    const all = [...this.cards], target = all.find(([c]) => c.element.matches(':hover')) ?? all.at(-1)
-    const action = e.key === 'Escape' ? 'close' : e.ctrlKey && !e.shiftKey && !e.altKey ? CARD_KEYS[e.key.toLowerCase()] : undefined
-    if (!target || !action) return
-    e.preventDefault()
-    void this.after(action, target[1], target[0], target[0].element)
-  }
-
-  private discard(card: PreviewCard | null): void {
-    if (!card) return
-    card.remove()
-    this.cards.delete(card)
-  }
-
-  private ended(capture: Capture | null, marks: readonly Mark[]): void {
+  private async ended(capture: Capture | null, marks: readonly Mark[]): Promise<void> {
     if (marks.length) this.lastMarks = marks
     const old = this.reopened
     this.reopened = null
-    if (!capture) { old?.show(); return }
-    this.discard(old)
-    const card = new PreviewCard(copyOf(capture.image), this.settings, () => this.popover.open, (action, from) => void this.after(action, capture, card, from))
-    this.cards.set(card, capture)
-    $('cards').append(card.element)
-    card.say('Not copied', false)
-    if (capture.action === 'save' || capture.action === 'pin') void this.after(capture.action, capture, card, card.element)
-    if (capture.action === 'copy' || (this.settings.copyAutomatically && capture.action === 'finish')) void this.after('copy', capture, card, card.element)
+    await this.host.conceal()
+    if (capture) {
+      if (old) this.discard(old)
+      await this.finished(capture)
+    } else if (old) this.host.cards.show(old)
   }
 
-  private async after(action: CardAction, capture: Capture, card: PreviewCard, from: HTMLElement): Promise<void> {
+  private async finished(capture: Capture): Promise<void> {
+    const id = `card-${this.nextCard++}`
+    this.captures.set(id, capture)
+    const added = this.host.cards.add(id, capture.image)
+    const copies = capture.action === 'copy' || (this.settings.copyAutomatically && capture.action === 'finish')
+    const action = copies ? 'copy' : capture.action === 'save' || capture.action === 'pin' ? capture.action : null
+    // The card can wait for its picture; the clipboard shouldn't.
+    const done = action && this.after(action, id, added)
+    await added
+    if (!done) this.host.cards.say(id, 'Not copied', false)
+    await done
+  }
+
+  private discard(id: string): void {
+    this.host.cards.remove(id)
+    this.captures.delete(id)
+  }
+
+  /** `ready` is the card appearing, for news that has to wait for it. */
+  private async after(action: CardAction, id: string, ready: Promise<void> = Promise.resolve()): Promise<void> {
+    const capture = this.captures.get(id)
+    if (!capture) return
+    const say = async (text: string, safe: boolean): Promise<void> => { await ready; this.host.cards.say(id, text, safe) }
     switch (action) {
-      case 'close': this.discard(card); return
-      case 'settings':
-        this.popover.toggle(from, () => settingsPanel(this.settings, () => {
-          saveSettings(this.settings)
-          for (const c of this.cards.keys()) c.wait()
-        }))
-        return
+      case 'close': this.discard(id); return
       case 'edit': case 'again':
-        if (this.screen.active) return
-        this.popover.close()
-        card.hide()
-        this.reopened = card
+        if (this.screen.active || this.starting) return
+        this.host.cards.hide(id)
+        this.reopened = id
         this.screen.open(capture.frame, { resume: { from: capture.snapshot, mode: action === 'edit' ? 'edit' : 'reselect' } })
-        return
-      case 'pin':
-        $('pins').append(pinImage(copyOf(capture.image), { x: capture.region.x / devicePixelRatio, y: capture.region.y / devicePixelRatio }, devicePixelRatio))
-        card.say('Pinned', true)
+        await this.host.reveal()
         return
     }
-    card.say(action === 'copy' ? 'Copying…' : 'Saving…', false)
     try {
-      const png = await capture.image.convertToBlob({ type: 'image/png' })
-      if (action === 'copy') { await this.host.copy(png); card.say('Copied to the clipboard', true) }
-      else if (await this.host.save(png, fileName(new Date()))) card.say('Saved', true)
-      else card.say('Not saved', false)
-    } catch {
-      card.say(action === 'copy' ? 'Couldn’t copy. Try the Copy button' : 'Couldn’t save. Try again', false)
+      if (action === 'copy') {
+        void say('Copying…', false)
+        await this.host.copy(capture.image)
+        await say('Copied to the clipboard', true)
+      } else if (action === 'pin') {
+        await this.host.pin(capture.image, capture.region)
+        await say('Pinned', true)
+      } else if (action === 'save') {
+        void say('Saving…', false)
+        const saved = await this.host.save(capture.image, fileName(new Date()))
+        await say(saved ? 'Saved' : 'Not saved', saved)
+      }
+    } catch (e) {
+      console.error(e)
+      await say(action === 'copy' ? 'Couldn’t copy. Try the Copy button' : action === 'pin' ? 'Couldn’t pin. Try again' : 'Couldn’t save. Try again', false)
     }
   }
-}
-
-function copyOf(image: OffscreenCanvas): HTMLCanvasElement {
-  const c = document.createElement('canvas')
-  c.width = image.width; c.height = image.height
-  c.getContext('2d')!.drawImage(image, 0, 0)
-  return c
 }
 
 function fileName(d: Date): string {

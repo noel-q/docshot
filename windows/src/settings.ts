@@ -28,5 +28,15 @@ export function readSettings(text: string | null): Settings {
   }
 }
 
-export const loadSettings = (): Settings => readSettings(localStorage.getItem(KEY))
+let shared: Settings | null = null
+/** The one copy on this page. `changed` is called when another of DocShot's windows changes them. */
+export function sharedSettings(changed?: () => void): Settings {
+  const settings = shared ??= readSettings(localStorage.getItem(KEY))
+  addEventListener('storage', e => {
+    if (e.key !== KEY) return
+    Object.assign(settings, readSettings(e.newValue))
+    changed?.()
+  })
+  return settings
+}
 export const saveSettings = (s: Settings): void => localStorage.setItem(KEY, JSON.stringify(s))

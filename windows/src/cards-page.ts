@@ -1,0 +1,47 @@
+import { invoke } from '@tauri-apps/api/core'
+import { emitTo, listen } from '@tauri-apps/api/event'
+import { CardStack } from './card-stack.ts'
+import { $ } from './dom.ts'
+import type { CardAction } from './preview-card.ts'
+import type { CardMessage } from './tauri-host.ts'
+
+/** The window in the corner that holds the cards. It is only ever as big as they are. */
+const stack = new CardStack((id, action) => void emitTo('overlay', 'card-action', { id, action }), fit)
+const cards = $('cards'), MARGIN = 16
+
+let over = false
+/** The card's keys work only while the pointer is on it, so the app in use keeps its own. */
+function hover(now: boolean): void {
+  if (now !== over) { over = now; void invoke('card_hover', { over }) }
+}
+cards.addEventListener('pointerenter', () => hover(true))
+cards.addEventListener('pointerleave', () => hover(false))
+
+function fit(): void {
+  const r = $('cards').getBoundingClientRect(), scale = devicePixelRatio
+  const empty = r.height === 0
+  // A window that goes from under the pointer never says the pointer left.
+  if (empty) hover(false)
+  void invoke('cards_fit', { width: Math.ceil((r.width + MARGIN * 2) * scale), height: empty ? 0 : Math.ceil((r.height + MARGIN * 2) * scale) })
+}
+
+void listen<CardMessage>('card', ({ payload: m }) => {
+  if (m.do === 'add') {
+    const image = new Image()
+    image.src = `http://docshot.localhost/${m.id}`
+    image.alt = ''; image.draggable = false
+    image.style.width = `${m.width}px`; image.style.height = `${m.height}px`
+    stack.add(m.id, image)
+  } else if (m.do === 'say') stack.say(m.id, m.text, m.safe)
+  else stack[m.do](m.id)
+})
+void listen<CardAction>('card-key', e => stack.key(e.payload))
+// Time behind the capture screen doesn't count towards a card's time.
+void listen<boolean>('capturing', e => {
+  document.body.classList.toggle('capturing', e.payload)
+  // The capture screen needs Esc and Ctrl+C for itself.
+  if (e.payload) hover(false)
+  // A card that was under the pointer when the capture opened never heard it leave.
+  else stack.restart()
+})
+addEventListener('contextmenu', e => e.preventDefault())

@@ -1,26 +1,58 @@
 # DocShot for Windows
 
-In development. Capturing, drawing and the card afterwards run in a browser on a made-up desktop. The desktop app round
-them (global shortcut, real screen capture, separate windows) doesn't exist yet. Plans: [capture workflow](../docs/WINDOWS_CAPTURE_WORKFLOW.md) and
-[PR 19](https://github.com/noel-q/docshot/pull/19).
+In development, for the two of us to use and test. There is no installer yet and builds aren't signed. Plans:
+[capture workflow](../docs/WINDOWS_CAPTURE_WORKFLOW.md) and [PR 19](https://github.com/noel-q/docshot/pull/19).
+
+## Build and run
+
+You need Node, [Rust](https://rustup.rs) and the Visual Studio C++ build tools.
 
 ```powershell
 npm install
-npm run dev
+npx tauri build --no-bundle
+.\src-tauri\target\release\docshot.exe
 ```
 
-Then open <http://localhost:1420/overlay.html> and press F8. Copy and Save are real, so they
-use your clipboard and Downloads folder.
+DocShot lives in the system tray. Click its icon for a screenshot, or right-click for the menu.
+
+| Key | Does |
+| --- | --- |
+| PrtScn | Choose a region; it is copied when you let go |
+| Shift+PrtScn | Choose a region and keep it open to draw on |
+| Ctrl+PrtScn | Copy the monitor the pointer is on |
+| Ctrl+Shift+Alt+S | The same as PrtScn, for when another app has it |
+
+If ShareX or Snipping Tool already has PrtScn, DocShot leaves it alone. Close that app or change its shortcut, then tick
+**Use PrtScn** in the tray menu. Finishing a capture copies it to the clipboard; the settings on the card and the toolbar
+turn that off. Nothing leaves the PC.
+
+`docshot.exe --capture` asks a running DocShot for a screenshot. `--capture=edit` and `--capture=monitor` match the keys
+above.
+
+## Work on it
 
 | Command | Does |
 | --- | --- |
-| `npm test` | Tests the capture rules |
-| `npm run typecheck` | Checks types |
-| `npm run build` | Builds the web part |
+| `npm run dev` | The capture screen in a browser, on a made-up desktop: <http://localhost:1420/overlay.html>, then F8 |
+| `npx tauri dev` | The real app, reloading as you change it |
+| `npm test`, `npm run typecheck` | Tests the rules, checks types |
+| `cargo test` in `src-tauri` | Tests the Windows side |
 | `node scripts/quiet-css.mjs` | Regenerates the design tokens from the Mac app's |
 
 - `src/core/`: capture rules and geometry, with no drawing or DOM
-- `src/render.ts`: draws marks, shared by the capture screen, export and later the editor
+- `src/render.ts`: draws marks, for the capture screen and the finished picture
 - `src/capture-screen.ts`, `src/toolbar.ts`, `src/colour-picker.ts`: the capture screen
-- `src/app.ts`, `src/preview-card.ts`, `src/pin.ts`: what happens after a capture
-- `src/host.ts`: what DocShot needs from the system. `src/demo-host.ts` is the browser's version
+- `src/app.ts`: ties a capture to what happens after it
+- `src/card-stack.ts`, `src/preview-card.ts`, `src/cards-page.ts`, `src/pin-page.ts`: the cards and pins
+- `src/host.ts`: what DocShot needs from the system. `tauri-host.ts` is the app's version, `demo-host.ts` the browser's
+- `src-tauri/src/`: screen capture, clipboard, shortcuts, tray and windows
+
+Set `DOCSHOT_LOG=1` before starting it from a terminal to see how long each capture takes. The release build
+only writes it when its output goes to a file.
+
+## Known gaps
+
+- Not tried: monitors at different scaling, HDR, and protected video, which Windows shows as black.
+- The pointer isn't included in captures.
+- Edit reopens the capture screen. A separate editor window comes later.
+- It uses about 180 MB when started and about 420 MB after a few captures. That needs bringing down.

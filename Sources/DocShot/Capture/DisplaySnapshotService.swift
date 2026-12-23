@@ -10,11 +10,12 @@ public enum SnapshotError: Error, Equatable, Sendable {
     case captureFailed(String)
 }
 
-/// Captures one frozen image per display, before any DocShot overlay exists, so the colour
-/// readout samples the real screen rather than DocShot's own dimming scrim.
+/// Captures one frozen image per display, before any DocShot overlay exists: the capture screen
+/// shows it, and cuts the screenshot out of it.
 ///
-/// Nothing here writes to the clipboard, to disk, or to user defaults. Snapshots are held only
-/// for the lifetime of a selection session and released when the overlays close.
+/// Nothing here writes to the clipboard, to disk, or to user defaults. The service holds its
+/// snapshots for one selection session. A preview card keeps its own reference while it is up,
+/// so the region can be chosen again (see `FrozenDesktop`).
 @MainActor
 public final class DisplaySnapshotService: ObservableObject {
     public static let shared = DisplaySnapshotService()
@@ -161,7 +162,8 @@ public final class DisplaySnapshotService: ObservableObject {
         let configuration = SCStreamConfiguration()
         configuration.width = descriptor.pixelWidth
         configuration.height = descriptor.pixelHeight
-        configuration.showsCursor = false
+        // The screenshot is cut from this picture, so "Include the pointer" applies here.
+        configuration.showsCursor = UserDefaults.standard.bool(forKey: "DocShotIncludeCursor")
 
         return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
     }

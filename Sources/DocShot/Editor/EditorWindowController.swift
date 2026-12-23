@@ -8,19 +8,39 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
     public private(set) var currentWindow: NSWindow?
     private var viewModel: EditorViewModel?
     private var isClosing = false
+    /// Storing this screenshot in Captures, when it came straight from a capture; its value is
+    /// the entry's id, so the marks always go to that entry.
+    private var recording: Task<UUID?, Never>?
     
     private override init() {
         super.init()
     }
     
-    public func presentEditor(with baseImage: CGImage, captureID: UUID? = nil, state: CaptureEditorState? = nil) {
+    /// Whether another screenshot may take the editor's place. Asks only when that would lose
+    /// marks that Captures is not keeping.
+    func mayOpenAnother() -> Bool {
+        guard currentWindow != nil, let viewModel else { return true }
+        let isKept = viewModel.captureID != nil || ClipboardHistoryController.shared.keepsCaptures
+        guard DiscardCapturePrompt.isNeeded(hasMarks: viewModel.hasMarks, isKept: isKept) else { return true }
+        NSApp.activate(ignoringOtherApps: true)
+        return DiscardCapturePrompt.opensNewScreenshot(DiscardCapturePrompt().makeAlert().runModal())
+    }
+
+    public func presentEditor(
+        with baseImage: CGImage,
+        captureID: UUID? = nil,
+        state: CaptureEditorState? = nil,
+        history: MarkHistory? = nil,
+        recording: Task<UUID?, Never>? = nil
+    ) {
         // If an editor window is already open, close it cleanly first
         if currentWindow != nil {
             closeEditor()
         }
         
-        let vm = EditorViewModel(baseImage: baseImage, captureID: captureID, state: state, style: .remembered())
+        let vm = EditorViewModel(baseImage: baseImage, captureID: captureID, state: state, history: history, style: .remembered())
         self.viewModel = vm
+        self.recording = recording
         
         let editorView = EditorView(viewModel: vm) { [weak self] in
             self?.closeEditor()
@@ -59,6 +79,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         window.makeKeyAndOrderFront(nil)
         
         self.currentWindow = window
+        CaptureCoordinator.shared.editorDidOpen()
     }
     
     public func closeEditor() {
@@ -76,7 +97,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
             let state = viewModel.captureState
             if let id = viewModel.captureID {
                 ClipboardHistoryController.shared.updateCaptureState(id, state)
-            } else if let recording = CaptureCoordinator.shared.captureRecording {
+            } else if let recording {
                 Task { @MainActor in
                     if let id = await recording.value {
                         ClipboardHistoryController.shared.updateCaptureState(id, state)
@@ -87,6 +108,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
 
         self.currentWindow = nil
         self.viewModel = nil
+        self.recording = nil
         self.isClosing = false
         
         CaptureCoordinator.shared.finishEditing()

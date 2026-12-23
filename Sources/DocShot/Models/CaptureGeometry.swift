@@ -76,3 +76,38 @@ public enum CaptureGeometry {
         return self.rect(from: a, to: b)
     }
 }
+
+extension CaptureGeometry {
+    /// Where the capture screen's toolbar goes on a display, in points from its top left: the
+    /// top centre, or beside an open region so there is little to travel. Below the region if
+    /// there is room, then above it, then over its lower edge.
+    public static func toolbarOrigin(size: CGSize, screen: CGSize, region: CGRect?) -> CGPoint {
+        let gap: CGFloat = 12, edge: CGFloat = 8
+        var x = (screen.width - size.width) / 2, y = gap
+        if let region {
+            x = region.midX - size.width / 2
+            let below = region.maxY + gap, above = region.minY - size.height - gap
+            if below + size.height <= screen.height {
+                y = below
+            } else if above >= 0 {
+                y = above
+            } else {
+                y = screen.height - size.height - gap
+            }
+        }
+        return CGPoint(x: max(edge, min(x, screen.width - size.width - edge)).rounded(), y: max(edge, y).rounded())
+    }
+
+    /// Where something beside the pointer goes: up and to its right, or the other side near an
+    /// edge of the display. Returns the centre.
+    public static func besidePointer(_ pointer: CGPoint, size: CGSize, screen: CGSize) -> CGPoint {
+        let offset: CGFloat = 24, halfWidth = size.width / 2, halfHeight = size.height / 2
+        var x = pointer.x + offset + halfWidth
+        if x + halfWidth > screen.width { x = pointer.x - offset - halfWidth }
+        var y = pointer.y - offset - halfHeight
+        if y - halfHeight < 0 { y = pointer.y + offset + halfHeight }
+        return CGPoint(
+            x: max(halfWidth, min(screen.width - halfWidth, x)), y: max(halfHeight, min(screen.height - halfHeight, y))
+        )
+    }
+}

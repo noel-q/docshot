@@ -49,8 +49,8 @@ public struct DisplayDescriptor: Equatable, Sendable {
 
 /// A frozen image of one display, captured before any DocShot overlay exists.
 ///
-/// Snapshots live only for the duration of a selection session. They are released when the
-/// overlays close, so DocShot never accumulates a capture history or image library.
+/// Snapshots live for one selection session, and with the preview card that came out of it while
+/// that card is up. They are never written to disk, and go when the card goes.
 public struct DisplaySnapshot: @unchecked Sendable {
     public let descriptor: DisplayDescriptor
     public let image: CGImage

@@ -5,24 +5,25 @@ import AppKit
 @MainActor
 @Suite("Discard capture prompt")
 struct DiscardCapturePromptTests {
-    @Test("Return chooses Start New Capture and Escape cancels", arguments: [false, true])
-    func testKeys(thumbnailShowing: Bool) {
-        let alert = DiscardCapturePrompt(thumbnailShowing: thumbnailShowing).makeAlert()
-        #expect(alert.buttons.map(\.title) == ["Start New Capture", "Cancel"])
+    @Test("Return opens the new screenshot and Escape cancels")
+    func testKeys() {
+        let alert = DiscardCapturePrompt().makeAlert()
+        #expect(alert.buttons.map(\.title) == ["Open New Screenshot", "Cancel"])
         #expect(alert.buttons[0].keyEquivalent == "\r")
         #expect(alert.buttons[1].keyEquivalent == "\u{1b}")
     }
 
-    @Test("Only the first button starts a new capture")
+    @Test("Only the first button opens the new screenshot")
     func testResponseMapping() {
-        #expect(DiscardCapturePrompt.startsNewCapture(.alertFirstButtonReturn))
-        #expect(!DiscardCapturePrompt.startsNewCapture(.alertSecondButtonReturn))
-        #expect(!DiscardCapturePrompt.startsNewCapture(.abort))
+        #expect(DiscardCapturePrompt.opensNewScreenshot(.alertFirstButtonReturn))
+        #expect(!DiscardCapturePrompt.opensNewScreenshot(.alertSecondButtonReturn))
+        #expect(!DiscardCapturePrompt.opensNewScreenshot(.abort))
     }
 
-    @Test("The wording follows what would be discarded")
-    func testWording() {
-        #expect(DiscardCapturePrompt(thumbnailShowing: true).messageText == "Discard Current Screenshot?")
-        #expect(DiscardCapturePrompt(thumbnailShowing: false).messageText == "Discard Current Edits?")
+    @Test("It asks only when marks would be lost")
+    func testWhenNeeded() {
+        #expect(DiscardCapturePrompt.isNeeded(hasMarks: true, isKept: false))
+        #expect(!DiscardCapturePrompt.isNeeded(hasMarks: true, isKept: true))
+        #expect(!DiscardCapturePrompt.isNeeded(hasMarks: false, isKept: false))
     }
 }

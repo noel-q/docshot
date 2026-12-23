@@ -1,27 +1,24 @@
 import AppKit
 
-/// The "Discard current …?" prompt shown when a capture is requested while the last one is still
-/// in the preview thumbnail or the editor.
+/// The "Discard current edits?" prompt, shown when opening a screenshot in the editor would close
+/// another one with marks that are kept nowhere.
 ///
-/// Start New Capture is the first button, so Return chooses it: the user pressed the capture
-/// shortcut, and Return carries that on. Cancel is the second button and takes Escape, which
-/// leaves the open capture as it was.
+/// Starting a capture never asks: the editor and earlier preview cards stay open behind it.
+///
+/// Open New Screenshot is the first button, so Return chooses it: the person asked to edit it,
+/// and Return carries that on. Cancel is the second button and takes Escape, which leaves the
+/// editor as it was.
 public struct DiscardCapturePrompt: Equatable, Sendable {
-    public static let startTitle = "Start New Capture"
+    public static let startTitle = "Open New Screenshot"
     public static let cancelTitle = "Cancel"
 
-    public let messageText: String
-    public let informativeText: String
+    public let messageText = "Discard Current Edits?"
+    public let informativeText = "The editor will close the screenshot it has open. Captures isn’t keeping it, so its marks can’t be brought back."
 
-    public init(thumbnailShowing: Bool) {
-        if thumbnailShowing {
-            messageText = "Discard Current Screenshot?"
-            informativeText = "Starting a new capture will discard the screenshot waiting in the DocShot preview."
-        } else {
-            messageText = "Discard Current Edits?"
-            informativeText = "Starting a new capture will discard the screenshot and annotations currently open in DocShot."
-        }
-    }
+    public init() {}
+
+    /// Nothing is lost when there are no marks, or when Captures keeps them.
+    public static func isNeeded(hasMarks: Bool, isKept: Bool) -> Bool { hasMarks && !isKept }
 
     @MainActor
     public func makeAlert() -> NSAlert {
@@ -37,8 +34,8 @@ public struct DiscardCapturePrompt: Equatable, Sendable {
         return alert
     }
 
-    /// Whether the alert's answer was Start New Capture.
-    public static func startsNewCapture(_ response: NSApplication.ModalResponse) -> Bool {
+    /// Whether the alert's answer was Open New Screenshot.
+    public static func opensNewScreenshot(_ response: NSApplication.ModalResponse) -> Bool {
         response == .alertFirstButtonReturn
     }
 }

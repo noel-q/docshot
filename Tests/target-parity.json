@@ -84,7 +84,6 @@
     "Sources/DocShot/Capture/CaptureCoordinator.swift",
     "Sources/DocShot/Capture/PreviewThumbnailController.swift",
     "Sources/DocShot/Capture/MagnifierView.swift",
-    "Sources/DocShot/Capture/SelectionOverlayView.swift",
     "Sources/DocShot/Capture/SelectionOverlayWindow.swift",
     "Sources/DocShot/DocShotApp.swift",
     "Sources/DocShot/Editor/CanvasView.swift",
@@ -118,7 +117,10 @@
     "Sources/DocShot/Clipboard/ClipboardDebugHooks.swift",
     "Sources/DocShot/Clipboard/ClipboardPreviewPane.swift",
     "Sources/DocShot/Editor/ColourPickerPanel.swift",
-    "Sources/DocShot/Editor/MarkToolbar.swift"
+    "Sources/DocShot/Editor/MarkToolbar.swift",
+    "Sources/DocShot/Capture/CaptureScreenModel.swift",
+    "Sources/DocShot/Capture/CaptureToolbarView.swift",
+    "Sources/DocShot/Capture/CaptureOverlayView.swift"
   ],
 
   "swiftPackageOnlySuites": [

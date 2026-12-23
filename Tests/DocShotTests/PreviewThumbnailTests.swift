@@ -31,10 +31,19 @@ struct PreviewThumbnailTests {
         #expect(PreviewThumbnailKeyCommand.resolve(characters: "s", keyCode: 1, hasCommand: true, hasOtherModifiers: false) == .save)
     }
 
-    @Test("The button row is exactly Copy, three icon buttons and four gaps: 232 points")
+    @Test("The button row is exactly Copy, five icon buttons and six gaps: 328 points")
     func testButtonRowWidth() {
-        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(84 + 3 * 44 + 4 * 4))
-        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(232))
+        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(84 + 5 * 44 + 6 * 4))
+        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(328))
+    }
+
+    @Test("Cmd+F floats and Cmd+R chooses the region again")
+    func testFloatAndRecapture() {
+        #expect(PreviewThumbnailAction.float.keyHint == "⌘F")
+        #expect(PreviewThumbnailKeyCommand.resolve(characters: "f", keyCode: 3, hasCommand: true, hasOtherModifiers: false) == .float)
+        #expect(PreviewThumbnailAction.recapture.keyHint == "⌘R")
+        #expect(PreviewThumbnailKeyCommand.resolve(characters: "r", keyCode: 15, hasCommand: true, hasOtherModifiers: false) == .recapture)
+        #expect(PreviewThumbnailKeyCommand.resolve(characters: "f", keyCode: 3, hasCommand: false, hasOtherModifiers: false) == nil)
     }
 
     @Test("Cmd+E opens the editor; plain E does nothing")
@@ -73,9 +82,9 @@ struct PreviewThumbnailTests {
         #expect(PreviewThumbnailKeyCommand.resolve(characters: "v", keyCode: 9, hasCommand: true, hasOtherModifiers: false) == nil)
     }
 
-    @Test("Buttons run left to right as Copy, Save, Edit, Discard")
+    @Test("Buttons run left to right as Copy, Save, Edit, Float, Recapture, Close")
     func testButtonOrder() {
-        #expect(PreviewThumbnailAction.displayOrder == [.copy, .save, .edit, .discard])
+        #expect(PreviewThumbnailAction.displayOrder == [.copy, .save, .edit, .float, .recapture, .discard])
         #expect(Set(PreviewThumbnailAction.displayOrder) == Set(PreviewThumbnailAction.allCases))
     }
 
@@ -117,6 +126,41 @@ struct PreviewThumbnailTests {
         #expect(frame.maxX == visible.maxX - PreviewThumbnailLayout.screenMargin)
         #expect(frame.minY == visible.minY + PreviewThumbnailLayout.screenMargin)
         #expect(visible.contains(frame))
+    }
+
+    @Test("Cards stack upwards from the corner, newest lowest, then in a column to the left")
+    func testStacking() {
+        let visible = CGRect(x: 0, y: 0, width: 1440, height: 700)
+        let size = CGSize(width: 300, height: 200)
+        let frames = PreviewThumbnailLayout.stackedFrames(sizes: Array(repeating: size, count: 4), visibleFrame: visible)
+        #expect(frames[3].origin == CGPoint(x: 1124, y: 16), "the newest is in the corner")
+        #expect(frames[2].origin == CGPoint(x: 1124, y: 228))
+        #expect(frames[1].origin == CGPoint(x: 1124, y: 440))
+        #expect(frames[0].origin == CGPoint(x: 812, y: 16), "no room above: the next column")
+        #expect(frames.allSatisfy { visible.contains($0) })
+        #expect(PreviewThumbnailLayout.stackedFrames(sizes: [], visibleFrame: visible).isEmpty)
+    }
+
+    @Test("Cards never leave the screen, however many there are")
+    func testStackingWhenFull() {
+        let visible = CGRect(x: 0, y: 0, width: 700, height: 300)
+        let size = CGSize(width: 300, height: 200)
+        let frames = PreviewThumbnailLayout.stackedFrames(sizes: Array(repeating: size, count: 6), visibleFrame: visible)
+        #expect(frames.allSatisfy { visible.contains($0) })
+    }
+
+    // MARK: - Leaving by itself
+
+    @Test("A card leaves only once the screenshot is safe, and never while it is in use or set to stay")
+    func testTimer() {
+        var settings = CaptureSettings()
+        #expect(PreviewCardTimer.delay(isSafe: true, isInUse: false, settings: settings) == 8)
+        #expect(PreviewCardTimer.delay(isSafe: false, isInUse: false, settings: settings) == nil)
+        #expect(PreviewCardTimer.delay(isSafe: true, isInUse: true, settings: settings) == nil)
+        settings.cardSeconds = 20
+        #expect(PreviewCardTimer.delay(isSafe: true, isInUse: false, settings: settings) == 20)
+        settings.cardStays = true
+        #expect(PreviewCardTimer.delay(isSafe: true, isInUse: false, settings: settings) == nil)
     }
 
     @Test("The panel is never narrower than the button row")

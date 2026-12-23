@@ -94,7 +94,6 @@
 		A000000B2C50000000000001 /* OutputService.swift in Sources */ = {isa = PBXBuildFile; fileRef = B000000B2C50000000000001 /* OutputService.swift */; };
 		A000000C2C50000000000001 /* CaptureCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B000000C2C50000000000001 /* CaptureCoordinator.swift */; };
 		A000000D2C50000000000001 /* SelectionOverlayWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B000000D2C50000000000001 /* SelectionOverlayWindow.swift */; };
-		A000000E2C50000000000001 /* SelectionOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B000000E2C50000000000001 /* SelectionOverlayView.swift */; };
 		A000000F2C50000000000001 /* EditorViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B000000F2C50000000000001 /* EditorViewModel.swift */; };
 		A00000102C50000000000001 /* EditorWindowController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000102C50000000000001 /* EditorWindowController.swift */; };
 		A00000112C50000000000001 /* EditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000112C50000000000001 /* EditorView.swift */; };
@@ -253,6 +252,10 @@
 		E6EB541034BB755F384F5FCD /* FrozenDesktop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69BD5E379C8357A58D05948 /* FrozenDesktop.swift */; };
 		E627EC5DDFD838EE65B99620 /* CaptureSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67AA8DC9645AD522CC3D583 /* CaptureSessionTests.swift */; };
 		E6CC82B978A94AB72A160C6E /* FrozenDesktopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E65D13030D369F997BEAD4ED /* FrozenDesktopTests.swift */; };
+		E6B9276BEE1E3B08D20E9106 /* CaptureScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64811EBD74454D895712C0C /* CaptureScreenModel.swift */; };
+		E693BA823FC8608FDBBFCC1C /* CaptureToolbarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6877E68AF3E23854EE078AC /* CaptureToolbarView.swift */; };
+		E65954BAE2583AD6CED61E2B /* CaptureOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B885A8FAFFCDA5400022E2 /* CaptureOverlayView.swift */; };
+		E6335C397CD127ED6663AFF6 /* CaptureGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6A2776F4EE56880929B3A70 /* CaptureGeometryTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -291,7 +294,6 @@
 		B000000B2C50000000000001 /* OutputService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = OutputService.swift; path = Sources/DocShot/Services/OutputService.swift; sourceTree = "<group>"; };
 		B000000C2C50000000000001 /* CaptureCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureCoordinator.swift; path = Sources/DocShot/Capture/CaptureCoordinator.swift; sourceTree = "<group>"; };
 		B000000D2C50000000000001 /* SelectionOverlayWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SelectionOverlayWindow.swift; path = Sources/DocShot/Capture/SelectionOverlayWindow.swift; sourceTree = "<group>"; };
-		B000000E2C50000000000001 /* SelectionOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = SelectionOverlayView.swift; path = Sources/DocShot/Capture/SelectionOverlayView.swift; sourceTree = "<group>"; };
 		B000000F2C50000000000001 /* EditorViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EditorViewModel.swift; path = Sources/DocShot/Editor/EditorViewModel.swift; sourceTree = "<group>"; };
 		B00000102C50000000000001 /* EditorWindowController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EditorWindowController.swift; path = Sources/DocShot/Editor/EditorWindowController.swift; sourceTree = "<group>"; };
 		B00000112C50000000000001 /* EditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = EditorView.swift; path = Sources/DocShot/Editor/EditorView.swift; sourceTree = "<group>"; };
@@ -438,6 +440,10 @@
 		E69BD5E379C8357A58D05948 /* FrozenDesktop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FrozenDesktop.swift; path = Sources/DocShot/Models/FrozenDesktop.swift; sourceTree = "<group>"; };
 		E67AA8DC9645AD522CC3D583 /* CaptureSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSessionTests.swift; path = Tests/DocShotTests/CaptureSessionTests.swift; sourceTree = "<group>"; };
 		E65D13030D369F997BEAD4ED /* FrozenDesktopTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FrozenDesktopTests.swift; path = Tests/DocShotTests/FrozenDesktopTests.swift; sourceTree = "<group>"; };
+		E64811EBD74454D895712C0C /* CaptureScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureScreenModel.swift; path = Sources/DocShot/Capture/CaptureScreenModel.swift; sourceTree = "<group>"; };
+		E6877E68AF3E23854EE078AC /* CaptureToolbarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureToolbarView.swift; path = Sources/DocShot/Capture/CaptureToolbarView.swift; sourceTree = "<group>"; };
+		E6B885A8FAFFCDA5400022E2 /* CaptureOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureOverlayView.swift; path = Sources/DocShot/Capture/CaptureOverlayView.swift; sourceTree = "<group>"; };
+		E6A2776F4EE56880929B3A70 /* CaptureGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureGeometryTests.swift; path = Tests/DocShotTests/CaptureGeometryTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -558,7 +564,6 @@
 				5D0000065D00000000000001 /* Reel.wav */,
 				B000000C2C50000000000001 /* CaptureCoordinator.swift */,
 				B000000D2C50000000000001 /* SelectionOverlayWindow.swift */,
-				B000000E2C50000000000001 /* SelectionOverlayView.swift */,
 				B000000F2C50000000000001 /* EditorViewModel.swift */,
 				B00000102C50000000000001 /* EditorWindowController.swift */,
 				B00000112C50000000000001 /* EditorView.swift */,
@@ -612,6 +617,9 @@
 				E6F0145F01608A0F7C84906F /* MarkToolbar.swift */,
 				E64EF8F21187ADE4DFDF7E33 /* CaptureSession.swift */,
 				E69BD5E379C8357A58D05948 /* FrozenDesktop.swift */,
+				E64811EBD74454D895712C0C /* CaptureScreenModel.swift */,
+				E6877E68AF3E23854EE078AC /* CaptureToolbarView.swift */,
+				E6B885A8FAFFCDA5400022E2 /* CaptureOverlayView.swift */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
@@ -669,6 +677,7 @@
 				E6D029BF27F0D4BF7E0ADBA1 /* CaptureSettingsTests.swift */,
 				E67AA8DC9645AD522CC3D583 /* CaptureSessionTests.swift */,
 				E65D13030D369F997BEAD4ED /* FrozenDesktopTests.swift */,
+				E6A2776F4EE56880929B3A70 /* CaptureGeometryTests.swift */,
 			);
 			name = Tests;
 			sourceTree = "<group>";
@@ -837,7 +846,6 @@
 				A000001D2C50000000000001 /* ExportService.swift in Sources */,
 				A000000C2C50000000000001 /* CaptureCoordinator.swift in Sources */,
 				A000000D2C50000000000001 /* SelectionOverlayWindow.swift in Sources */,
-				A000000E2C50000000000001 /* SelectionOverlayView.swift in Sources */,
 				A000000F2C50000000000001 /* EditorViewModel.swift in Sources */,
 				A00000102C50000000000001 /* EditorWindowController.swift in Sources */,
 				A00000112C50000000000001 /* EditorView.swift in Sources */,
@@ -887,6 +895,9 @@
 				E64AD06E4E493918CBDA1CDD /* MarkToolbar.swift in Sources */,
 				E673A7D2A07BA418AD95C2A8 /* CaptureSession.swift in Sources */,
 				E664EF119AF2174852777DD4 /* FrozenDesktop.swift in Sources */,
+				E6B9276BEE1E3B08D20E9106 /* CaptureScreenModel.swift in Sources */,
+				E693BA823FC8608FDBBFCC1C /* CaptureToolbarView.swift in Sources */,
+				E65954BAE2583AD6CED61E2B /* CaptureOverlayView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1015,6 +1026,7 @@
 				E6EB541034BB755F384F5FCD /* FrozenDesktop.swift in Sources */,
 				E627EC5DDFD838EE65B99620 /* CaptureSessionTests.swift in Sources */,
 				E6CC82B978A94AB72A160C6E /* FrozenDesktopTests.swift in Sources */,
+				E6335C397CD127ED6663AFF6 /* CaptureGeometryTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

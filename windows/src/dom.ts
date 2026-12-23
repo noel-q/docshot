@@ -13,6 +13,7 @@ export const ICONS = {
   redo: '<path d="M13 4l4 4-4 4M17 8H8a5 5 0 000 10h3"/>',
   back: '<path d="M4 10a6 6 0 116 6M4 10l-2-2.5M4 10l2.5-2M10 7v3.5l2 1.5"/>',
   settings: '<path d="M3 6h8M15 6h2M3 14h2M9 14h8"/><circle cx="13" cy="6" r="2"/><circle cx="7" cy="14" r="2"/>',
+  chevron: '<path d="M5 8l5 5 5-5"/>',
   dropper: '<path d="M11 6l3 3M12.5 4.5a2 2 0 013 3L13 10l-3-3zM10.5 7.5L4 14v2h2l6.5-6.5"/>',
 }
 
@@ -38,7 +39,7 @@ let gestures = 0
 export function slider(label: string, [min, max]: readonly [number, number], step: number, format: (v: number) => string,
   change: (value: number, group: string) => void): { element: HTMLElement; show(value: number): void } {
   const root = document.createElement('label'), input = document.createElement('input'), out = document.createElement('output')
-  root.className = 'slider'; root.append(label, input, out)
+  root.className = 'slider'; root.append(element('name', label), input, out)
   Object.assign(input, { type: 'range', min: String(min), max: String(max), step: String(step), tabIndex: -1 })
   let group = ''
   input.addEventListener('pointerdown', () => { group = `slider-${++gestures}` })

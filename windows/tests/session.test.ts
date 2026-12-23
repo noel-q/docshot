@@ -3,7 +3,7 @@ import { describe, test } from 'node:test'
 import type { Point } from '../src/core/geometry.ts'
 import { stepLabel, stepNumber } from '../src/core/marks.ts'
 import { CaptureSession, type Mods, type Setup } from '../src/core/session.ts'
-import { DEFAULT_STYLE, readStyle, withStyle } from '../src/core/style.ts'
+import { DEFAULT_STYLE, OPTIONS, type Style, applies, readStyle } from '../src/core/style.ts'
 import { readSettings } from '../src/settings.ts'
 import { hexToHsv, hsvToHex, parseHex } from '../src/core/colour.ts'
 
@@ -191,10 +191,12 @@ describe('style', () => {
     s.undo(); assert.equal(s.marks[0]!.style.width, 7)
     s.undo(); assert.equal(s.marks[0]!.style.width, 4)
   })
-  test('a shape never loses both border and fill', () => {
-    const filled = withStyle(DEFAULT_STYLE, { border: false })
-    assert.equal(filled.fill, DEFAULT_STYLE.colour)
-    assert.equal(withStyle(filled, { fill: null }).border, true)
+  test('options that would do nothing are greyed out', () => {
+    const off = (shape: Style['shape']) => OPTIONS.rectangle.filter(o => !applies(o, 'rectangle', { ...DEFAULT_STYLE, shape })).join(' ')
+    assert.equal(off('outline'), 'fill')
+    assert.equal(off('filled'), 'fill width dash')
+    assert.equal(off('both'), '')
+    assert.ok(applies('width', 'arrow', { ...DEFAULT_STYLE, shape: 'filled' }))
   })
   test('text is measured again when its size changes', () => {
     const s = start()
@@ -213,7 +215,7 @@ describe('style', () => {
   })
   test('a damaged saved style falls back piece by piece', () => {
     assert.deepEqual(readStyle(null), DEFAULT_STYLE)
-    assert.deepEqual(readStyle({ colour: 'red', width: 9999, dash: 'wavy', fill: '#00ff00', bold: 1 }), { ...DEFAULT_STYLE, width: 40, fill: '#00ff00' })
+    assert.deepEqual(readStyle({ colour: 'red', width: 9999, dash: 'wavy', fill: '#00ff00', shape: 'round', bold: 1 }), { ...DEFAULT_STYLE, width: 40, fill: '#00ff00' })
   })
   test('the eyedropper keeps the selection and returns to the tool before it', () => {
     const s = start()
@@ -299,4 +301,9 @@ describe('capture again', () => {
 test('settings: copying is on unless it was turned off, and damage is ignored', () => {
   for (const text of [null, '', '{oops', '5', '{"copyAutomatically":"no"}']) assert.equal(readSettings(text).copyAutomatically, true)
   assert.equal(readSettings('{"copyAutomatically":false}').copyAutomatically, false)
+})
+
+test('settings: the card shows for 8 seconds unless a sensible time was set', () => {
+  for (const text of [null, '{"cardSeconds":0}', '{"cardSeconds":"5"}', '{"cardSeconds":9999}']) assert.equal(readSettings(text).cardSeconds, 8)
+  assert.equal(readSettings('{"cardSeconds":20}').cardSeconds, 20)
 })

@@ -3,7 +3,7 @@ import {
   clip, contains, distance, handlePoints, moveWithin, rectFrom, resizeRect, snapAngle, squareCorner,
 } from './geometry.ts'
 import { type Mark, type MarkHandle, type MarkKind, bounds, markAt, markHandles, moved, resized, type Size } from './marks.ts'
-import { DEFAULT_STYLE, type Style, clampOption, sizeOption, withStyle } from './style.ts'
+import { DEFAULT_STYLE, type Style, clampOption, sizeOption } from './style.ts'
 
 export type Tool = 'region' | 'select' | 'eyedropper' | MarkKind
 /** `finish` lets the pressed shortcut decide what happens; the others were asked for by key or button. */
@@ -249,10 +249,10 @@ export class CaptureSession {
    * slider, undo together.
    */
   setStyle(change: Partial<Style>, group: string | null = null): void {
-    this.style = withStyle(this.style, change)
+    this.style = { ...this.style, ...change }
     const m = this.selected
     if (!m || this.drag) return
-    const style = withStyle(m.style, change)
+    const style = { ...m.style, ...change }
     if (JSON.stringify(style) === JSON.stringify(m.style)) return
     const next: Mark = m.kind === 'text' ? { ...m, style, box: this.setup.measure(m.text, style) } : { ...m, style }
     if (group !== null && group === this.styleGroup) return this.replace(next)

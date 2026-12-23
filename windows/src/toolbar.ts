@@ -1,8 +1,9 @@
 import { COLOURS, colourPicker } from './colour-picker.ts'
 import type { Action, CaptureSession, Tool } from './core/session.ts'
-import { LIMITS, type NumberOption, OPTIONS, type Option, type Style } from './core/style.ts'
+import { LIMITS, type NumberOption, OPTIONS, type Option, type Style, applies } from './core/style.ts'
 import type { MarkKind } from './core/marks.ts'
 import { ICONS, Popover, button, element, icon, slider } from './dom.ts'
+import { settingsPanel } from './settings-panel.ts'
 import type { Settings } from './settings.ts'
 
 type ColourOption = 'colour' | 'fill' | 'textFill' | 'textBorder'
@@ -25,7 +26,12 @@ const TOOLS: [Tool, string, string, string][] = [
 ]
 
 const line = (dash: string): string => `<path d="M2 10h16" stroke-width="2.4" ${dash}/>`
-const CHOICES: { [K in 'dash' | 'heads' | 'stepLabels']: [Style[K], string, string][] } = {
+const CHOICES: { [K in 'shape' | 'dash' | 'heads' | 'stepLabels']: [Style[K], string, string][] } = {
+  shape: [
+    ['outline', 'Outline', `${icon('<rect x="3" y="5" width="14" height="10" rx="1"/>')}Outline`],
+    ['filled', 'Filled', `${icon('<rect x="3" y="5" width="14" height="10" rx="1" fill="currentColor"/>')}Filled`],
+    ['both', 'Outline and fill', `${icon('<rect x="3" y="5" width="14" height="10" rx="1"/><path d="M6.5 8.5h7v3h-7z" fill="currentColor"/>')}Both`],
+  ],
   dash: [
     ['solid', 'Solid line', icon(line(''))],
     ['dash', 'Dashed line', icon(line('stroke-linecap="butt" stroke-dasharray="4.4 1.4"'))],
@@ -81,20 +87,10 @@ export class Toolbar {
     const back = act('Bring back the last drawings (G)', `${icon(ICONS.back)}<kbd>G</kbd>`, s => s.bringBack())
     this.refresh.push(s => { undo.disabled = !s.canUndo; redo.disabled = !s.canRedo; back.hidden = !s.canBringBack })
 
-    const more = button('Settings', icon(ICONS.settings), b => this.popover.toggle(b, () => {
-      const check = (label: string, key: 'copyAutomatically' | 'keepRegion'): HTMLElement => {
-        const row = document.createElement('label'), box = document.createElement('input')
-        row.className = 'check'; box.type = 'checkbox'; box.checked = settings[key]; row.append(box, label)
-        box.addEventListener('change', () => {
-          settings[key] = box.checked
-          saveSettings()
-          if (key === 'keepRegion') this.act(s => { s.keepRegion = box.checked })
-          box.blur()
-        })
-        return row
-      }
-      return element('checks', check('Copy to the clipboard automatically', 'copyAutomatically'), check('Keep the region open after selecting it', 'keepRegion'))
-    }), 'tool')
+    const more = button('Settings', icon(ICONS.settings), b => this.popover.toggle(b, () => settingsPanel(settings, () => {
+      saveSettings()
+      this.act(s => { s.keepRegion = settings.keepRegion })
+    })), 'tool')
     bar.append(more)
     act('Cancel this capture', icon(ICONS.close), s => s.cancel())
 
@@ -135,26 +131,27 @@ export class Toolbar {
     this.options.replaceChildren()
     for (const option of kind ? OPTIONS[kind] : []) {
       if (this.options.childElementCount) this.options.append(element('gap'))
-      this.options.append(...this.control(option, kind!))
+      const controls = this.control(option, kind!)
+      this.options.append(...controls)
+      this.optionRefresh.push(style => { for (const c of controls) c.inert = !applies(option, kind!, style) })
     }
     this.options.hidden = !this.options.childElementCount
   }
 
   private control(option: Option, kind: MarkKind): HTMLElement[] {
     switch (option) {
-      case 'colour': return [...COLOURS.map(([name, value]) => {
+      case 'colour': return [this.colourButton('colour', 'Any colour', ''), ...COLOURS.map(([name, value]) => {
         const b = button(name, '<i></i>', () => this.set({ colour: value }), 'colour')
         b.style.setProperty('--swatch', value)
         this.optionRefresh.push(s => b.setAttribute('aria-pressed', String(s.colour === value)))
         return b
-      }), this.colourButton('colour', 'Any colour', '')]
+      })]
       case 'fill': return [this.colourButton('fill', 'Fill', 'Fill')]
       case 'textFill': return [this.colourButton('textFill', 'Fill behind the text', 'Fill')]
       case 'textBorder': return [this.colourButton('textBorder', 'Border round the text', 'Border')]
-      case 'border': return [this.toggle('border', 'Border', 'Border')]
       case 'shadow': return [this.toggle('shadow', 'Shadow', 'Shadow')]
       case 'textStyle': return [this.toggle('bold', 'Bold', '<b>B</b>'), this.toggle('italic', 'Italic', '<em>I</em>')]
-      case 'dash': case 'heads': case 'stepLabels': return CHOICES[option].map(([value, title, html]) => {
+      case 'shape': case 'dash': case 'heads': case 'stepLabels': return CHOICES[option].map(([value, title, html]) => {
         const b = button(title, html, () => this.set({ [option]: value }), 'choice')
         this.optionRefresh.push(s => b.setAttribute('aria-pressed', String(s[option] === value)))
         return b
@@ -173,22 +170,23 @@ export class Toolbar {
     return s.element
   }
 
-  private toggle(option: 'border' | 'shadow' | 'bold' | 'italic', title: string, html: string): HTMLElement {
+  private toggle(option: 'shadow' | 'bold' | 'italic', title: string, html: string): HTMLElement {
     const b = button(title, html, () => this.act(s => s.setStyle({ [option]: !s.shownStyle[option] })), 'choice')
     this.optionRefresh.push(s => b.setAttribute('aria-pressed', String(s[option])))
     return b
   }
 
   private colourButton(option: ColourOption, title: string, label: string): HTMLElement {
-    const b = button(title, `<i></i>${label}`, anchor => this.popover.toggle(anchor, () => {
+    const b = button(title, `<i></i>${label}${icon(ICONS.chevron)}`, anchor => this.popover.toggle(anchor, () => {
       const style = this.session()!.shownStyle
       return colourPicker({
-        value: style[option], allowNone: option !== 'colour',
-        change: (value, group) => { if (value || option !== 'colour') this.set({ [option]: value }, group) },
+        value: style[option], allowNone: option === 'textFill' || option === 'textBorder',
+        change: (value, group) => { if (value || option === 'textFill' || option === 'textBorder') this.set({ [option]: value }, group) },
         pick: () => { this.target = option; this.popover.close(); this.act(s => s.setTool('eyedropper')) },
-        ...(option === 'fill' && { opacity: { value: style.fillOpacity, change: (v: number, g: string) => this.set({ fillOpacity: v }, g) } }),
+        // Opacity goes with whichever colour does the filling.
+        ...((option === 'fill' || (option === 'colour' && style.shape === 'filled' && this.shownKind && OPTIONS[this.shownKind].includes('shape'))) && { opacity: { value: style.fillOpacity, change: (v: number, g: string) => this.set({ fillOpacity: v }, g) } }),
       })
-    }), `colour ${label ? 'named' : 'any'}`)
+    }), 'colour chip')
     this.optionRefresh.push(s => {
       b.style.setProperty('--swatch', s[option] ?? 'transparent')
       b.classList.toggle('none', s[option] === null)

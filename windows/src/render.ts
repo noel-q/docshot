@@ -49,8 +49,8 @@ function paint(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): v
       if (m.kind === 'ellipse') g.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2)
       else if (s.corner) g.roundRect(x, y, width, height, Math.min(s.corner, width / 2, height / 2))
       else { g.lineJoin = 'miter'; g.rect(x, y, width, height) }
-      if (s.fill) { g.fillStyle = s.fill; g.globalAlpha = s.fillOpacity; g.fill(); g.globalAlpha = 1 }
-      if (s.border) { setDash(g, s); g.stroke() }
+      if (s.shape !== 'outline') { g.fillStyle = s.shape === 'both' ? s.fill : s.colour; g.globalAlpha = s.fillOpacity; g.fill(); g.globalAlpha = 1 }
+      if (s.shape !== 'filled') { setDash(g, s); g.stroke() }
       break
     }
     case 'redact': g.fillStyle = '#000'; g.fillRect(m.rect.x, m.rect.y, m.rect.width, m.rect.height); break

@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>DocShot capture</title>
+  <link rel="stylesheet" href="/src/styles/quiet-tokens.css">
+  <link rel="stylesheet" href="/src/styles/overlay.css">
+</head>
+<body>
+  <canvas id="picture"></canvas>
+  <canvas id="marks"></canvas>
+  <canvas id="live"></canvas>
+  <div id="lens" hidden><canvas id="lens-view" width="150" height="150"></canvas><div id="lens-text"></div></div>
+  <div id="size" hidden></div>
+  <textarea id="typing" hidden spellcheck="false" aria-label="Text"></textarea>
+  <div id="toolbar" role="toolbar" aria-label="Capture tools"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

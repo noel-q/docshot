@@ -98,6 +98,9 @@ public final class VideoAnnotationOverlayRenderer: @unchecked Sendable {
                 )
             case .redaction:
                 continue
+            case .line, .pen, .step, .blur, .pixelate:
+                // The video editor does not offer these (AnnotationTool.videoTools).
+                continue
             }
         }
 

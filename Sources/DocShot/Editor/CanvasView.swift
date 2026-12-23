@@ -280,6 +280,9 @@ public struct CanvasView: View {
                                     viewModel.addAnnotation(item)
                                 }
 
+                            case .line, .pen, .step, .blur, .pixelate, .eyedropper:
+                                break
+
                             case .crop:
                                 if width > 20 && height > 20 {
                                     viewModel.setCropRect(shapeRect)
@@ -389,7 +392,7 @@ public struct CanvasView: View {
                 .stroke(item.color.swiftUIColor.opacity(0.4), style: StrokeStyle(lineWidth: item.strokeWidth * 2.5 * canvasScale, lineCap: .round, lineJoin: .round))
             }
 
-        case .redaction:
+        case .redaction, .line, .pen, .step, .blur, .pixelate:
             EmptyView()
         }
     }

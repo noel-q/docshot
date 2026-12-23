@@ -387,7 +387,7 @@ struct AnnotationStyleBar: View {
     var body: some View {
         HStack(spacing: Quiet.Space.s3) {
             HStack(spacing: Quiet.Space.s1) {
-                ForEach(AnnotationTool.allCases) { tool in
+                ForEach(AnnotationTool.videoTools) { tool in
                     let isActive = activeTool == tool
                     let name = showsToolKeys ? tool.tooltip : tool.rawValue
                     Button {
@@ -723,14 +723,7 @@ enum EditorDebugHooks {
     }
 
     private static func kind(_ item: AnnotationItem) -> String {
-        switch item.type {
-        case .arrow: return "arrow"
-        case .rectangle: return "rectangle"
-        case .ellipse: return "ellipse"
-        case .text: return "text"
-        case .highlighter: return "highlight"
-        case .redaction: return "redaction"
-        }
+        item.tool == .highlighter ? "highlight" : "\(item.tool)"
     }
 
     private static func after(_ seconds: Double, _ work: @escaping @MainActor () -> Void) {

@@ -67,7 +67,12 @@
     "Sources/DocShot/Settings/SettingsPanelLayout.swift",
     "Sources/DocShot/Onboarding/OnboardingPages.swift",
     "Sources/DocShot/Capture/FloatLayout.swift",
-    "Sources/DocShot/Updates/UpdateRelease.swift"
+    "Sources/DocShot/Updates/UpdateRelease.swift",
+    "Sources/DocShot/Models/MarkStyle.swift",
+    "Sources/DocShot/Models/MarkGeometry.swift",
+    "Sources/DocShot/Models/CaptureGeometry.swift",
+    "Sources/DocShot/Models/ColourMaths.swift",
+    "Sources/DocShot/Editor/MarkRenderer.swift"
   ],
 
   "appOnlyProductionSources": [

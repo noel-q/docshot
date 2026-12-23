@@ -229,6 +229,19 @@
 		F4000002F4000000000000A1 /* CaptureSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4000001F4000000000000A1 /* CaptureSound.swift */; };
 		F4000003F4000000000000A1 /* CaptureSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4000001F4000000000000A1 /* CaptureSound.swift */; };
 		F5000003F5000000000000A1 /* CaptureSoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5000001F5000000000000A1 /* CaptureSoundTests.swift */; };
+		E66B7F3703B87BE03963CA36 /* MarkStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67EA645C35AF17B8E0F5D01 /* MarkStyle.swift */; };
+		E6EE8E482991F697AEEB649C /* MarkStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67EA645C35AF17B8E0F5D01 /* MarkStyle.swift */; };
+		E61BE40A7DA7A24E8069BF4F /* MarkGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = E676BED96BAA060787E2B98A /* MarkGeometry.swift */; };
+		E65C1AFCC8DD08F2596BB976 /* MarkGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = E676BED96BAA060787E2B98A /* MarkGeometry.swift */; };
+		E6864E42BBBADBD788EBAE38 /* CaptureGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = E645F1ACCF3AD2CA3BC1D0C4 /* CaptureGeometry.swift */; };
+		E655EC80F92E09BB2182DD9B /* CaptureGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = E645F1ACCF3AD2CA3BC1D0C4 /* CaptureGeometry.swift */; };
+		E6788A632D64BCB482B14CC8 /* ColourMaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6015064DAABBD4094C931FA /* ColourMaths.swift */; };
+		E6FAFAA3DE62030EACCBC847 /* ColourMaths.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6015064DAABBD4094C931FA /* ColourMaths.swift */; };
+		E60C7F3E3043A91C3AF1EDAA /* MarkRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66A5DFE3A0B508ED28E182C /* MarkRenderer.swift */; };
+		E64E079515A24682A7640EC9 /* MarkRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E66A5DFE3A0B508ED28E182C /* MarkRenderer.swift */; };
+		E612C008FC9D4924A6BF1D16 /* MarkStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6CE09CF03342C401C183E54 /* MarkStyleTests.swift */; };
+		E67353E11B2A38DD88FA1FD4 /* MarkGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6AA9DDF776AE68512112F5D /* MarkGeometryTests.swift */; };
+		E673E8F7F46AC2CCF1CC8E30 /* MarkRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EC06A0DBDFAB5D51868F55 /* MarkRenderingTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -398,6 +411,14 @@
 		F3000001F3000000000000A1 /* DiscardCapturePromptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = DiscardCapturePromptTests.swift; path = Tests/DocShotTests/DiscardCapturePromptTests.swift; sourceTree = "<group>"; };
 		F4000001F4000000000000A1 /* CaptureSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSound.swift; path = Sources/DocShot/Models/CaptureSound.swift; sourceTree = "<group>"; };
 		F5000001F5000000000000A1 /* CaptureSoundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSoundTests.swift; path = Tests/DocShotTests/CaptureSoundTests.swift; sourceTree = "<group>"; };
+		E67EA645C35AF17B8E0F5D01 /* MarkStyle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkStyle.swift; path = Sources/DocShot/Models/MarkStyle.swift; sourceTree = "<group>"; };
+		E676BED96BAA060787E2B98A /* MarkGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkGeometry.swift; path = Sources/DocShot/Models/MarkGeometry.swift; sourceTree = "<group>"; };
+		E645F1ACCF3AD2CA3BC1D0C4 /* CaptureGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureGeometry.swift; path = Sources/DocShot/Models/CaptureGeometry.swift; sourceTree = "<group>"; };
+		E6015064DAABBD4094C931FA /* ColourMaths.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ColourMaths.swift; path = Sources/DocShot/Models/ColourMaths.swift; sourceTree = "<group>"; };
+		E66A5DFE3A0B508ED28E182C /* MarkRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkRenderer.swift; path = Sources/DocShot/Editor/MarkRenderer.swift; sourceTree = "<group>"; };
+		E6CE09CF03342C401C183E54 /* MarkStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkStyleTests.swift; path = Tests/DocShotTests/MarkStyleTests.swift; sourceTree = "<group>"; };
+		E6AA9DDF776AE68512112F5D /* MarkGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkGeometryTests.swift; path = Tests/DocShotTests/MarkGeometryTests.swift; sourceTree = "<group>"; };
+		E6EC06A0DBDFAB5D51868F55 /* MarkRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkRenderingTests.swift; path = Tests/DocShotTests/MarkRenderingTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -562,6 +583,11 @@
 				CA00001E2C50000000000001 /* VideoAnnotationOverlayRenderer.swift */,
 				CA00001F2C50000000000001 /* VideoProjectExportService.swift */,
 				990000012C50000000000001 /* Assets.xcassets */,
+				E67EA645C35AF17B8E0F5D01 /* MarkStyle.swift */,
+				E676BED96BAA060787E2B98A /* MarkGeometry.swift */,
+				E645F1ACCF3AD2CA3BC1D0C4 /* CaptureGeometry.swift */,
+				E6015064DAABBD4094C931FA /* ColourMaths.swift */,
+				E66A5DFE3A0B508ED28E182C /* MarkRenderer.swift */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
@@ -613,6 +639,9 @@
 				CA0000162C50000000000001 /* RecordingOutputServiceTests.swift */,
 				CA0000172C50000000000001 /* CaptureActivityPolicyTests.swift */,
 				CA0000182C50000000000001 /* RecordingFailureTests.swift */,
+				E6CE09CF03342C401C183E54 /* MarkStyleTests.swift */,
+				E6AA9DDF776AE68512112F5D /* MarkGeometryTests.swift */,
+				E6EC06A0DBDFAB5D51868F55 /* MarkRenderingTests.swift */,
 			);
 			name = Tests;
 			sourceTree = "<group>";
@@ -821,6 +850,11 @@
 				CB0000122C50000000000001 /* RecordingSelectionOverlayView.swift in Sources */,
 				CB0000132C50000000000001 /* RecordingStatusPanelController.swift in Sources */,
 				CB0000142C50000000000001 /* GIFExportService.swift in Sources */,
+				E66B7F3703B87BE03963CA36 /* MarkStyle.swift in Sources */,
+				E61BE40A7DA7A24E8069BF4F /* MarkGeometry.swift in Sources */,
+				E6864E42BBBADBD788EBAE38 /* CaptureGeometry.swift in Sources */,
+				E6788A632D64BCB482B14CC8 /* ColourMaths.swift in Sources */,
+				E60C7F3E3043A91C3AF1EDAA /* MarkRenderer.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -935,6 +969,14 @@
 				CD0000042C50000000000001 /* RecordingOutputServiceTests.swift in Sources */,
 				CD0000052C50000000000001 /* CaptureActivityPolicyTests.swift in Sources */,
 				CD0000062C50000000000001 /* RecordingFailureTests.swift in Sources */,
+				E6EE8E482991F697AEEB649C /* MarkStyle.swift in Sources */,
+				E65C1AFCC8DD08F2596BB976 /* MarkGeometry.swift in Sources */,
+				E655EC80F92E09BB2182DD9B /* CaptureGeometry.swift in Sources */,
+				E6FAFAA3DE62030EACCBC847 /* ColourMaths.swift in Sources */,
+				E64E079515A24682A7640EC9 /* MarkRenderer.swift in Sources */,
+				E612C008FC9D4924A6BF1D16 /* MarkStyleTests.swift in Sources */,
+				E67353E11B2A38DD88FA1FD4 /* MarkGeometryTests.swift in Sources */,
+				E673E8F7F46AC2CCF1CC8E30 /* MarkRenderingTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

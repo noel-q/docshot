@@ -315,7 +315,7 @@ private struct CanvasOverlayView: View {
             type = .highlighter(points: [startSource, endSource])
         case .redaction:
             type = .redaction(rect: rectSource)
-        case .text, .select, .crop:
+        case .text, .select, .crop, .line, .pen, .step, .blur, .pixelate, .eyedropper:
             return
         }
 
@@ -415,6 +415,10 @@ private struct CanvasOverlayView: View {
         case .redaction(let rect):
             let viewRect = VideoEditorMath.sourceToViewRect(rect: rect, viewSize: viewSize, sourcePixelSize: sourcePixelSize)
             context.fill(Path(viewRect), with: .color(.black.opacity(0.85)))
+
+        case .line, .pen, .step, .blur, .pixelate:
+            // The video editor does not offer these (AnnotationTool.videoTools).
+            break
         }
 
         if isSelected {
@@ -450,7 +454,7 @@ private struct CanvasOverlayView: View {
             context.stroke(path, with: .color(color.opacity(0.5)), lineWidth: strokeWidth * 3)
         case .redaction:
             context.fill(Path(rect), with: .color(.black.opacity(0.7)))
-        case .text, .select, .crop:
+        case .text, .select, .crop, .line, .pen, .step, .blur, .pixelate, .eyedropper:
             break
         }
     }

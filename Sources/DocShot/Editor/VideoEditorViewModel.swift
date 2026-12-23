@@ -290,6 +290,7 @@ extension AnnotationItem {
         case .text: return "Text"
         case .highlighter: return "Highlighter"
         case .redaction: return "Redaction"
+        case .line, .pen, .step, .blur, .pixelate: return tool.rawValue
         }
     }
 }

@@ -15,7 +15,13 @@ struct AnnotationToolKeyTests {
             ("T", .text),
             ("H", .highlighter),
             ("X", .redaction),
-            ("C", .crop)
+            ("C", .crop),
+            ("L", .line),
+            ("F", .pen),
+            ("N", .step),
+            ("B", .blur),
+            ("P", .pixelate),
+            ("I", .eyedropper)
           ])
     func testKeyMap(key: String, tool: AnnotationTool) {
         #expect(String(tool.shortcutKey) == key)
@@ -35,6 +41,39 @@ struct AnnotationToolKeyTests {
     func testKeysAreUnique() {
         let keys = AnnotationTool.allCases.map(\.shortcutKey)
         #expect(Set(keys).count == AnnotationTool.allCases.count)
+    }
+
+    @Test("E also selects the ellipse, as on Windows")
+    func testEllipseAlias() {
+        #expect(AnnotationTool.tool(forKey: "e") == .ellipse)
+    }
+
+    @Test("Every tool is in the editor; the video editor keeps the tools it can draw")
+    func testToolLists() {
+        #expect(Set(AnnotationTool.editorTools) == Set(AnnotationTool.allCases))
+        #expect(Set(AnnotationTool.captureTools) == Set(AnnotationTool.allCases))
+        #expect(AnnotationTool.captureTools.first == .region)
+        #expect(AnnotationTool.videoTools == [.select, .arrow, .rectangle, .ellipse, .text, .highlighter, .redaction, .crop])
+    }
+
+    @Test("Blur and pixelate say they are not for secrets")
+    func testObscuringTooltips() {
+        #expect(AnnotationTool.blur.tooltip.contains("Redaction"))
+        #expect(AnnotationTool.pixelate.tooltip.contains("Redaction"))
+    }
+
+    @Test("[ and ] change the size; arrow keys nudge, ten times as far with Shift")
+    func testSizeAndNudgeKeys() {
+        func command(_ characters: String?, _ keyCode: UInt16, shift: Bool = false, editing: Bool = false) -> EditorKeyCommand? {
+            EditorKeyCommand.resolve(
+                characters: characters, keyCode: keyCode, hasCommandModifiers: false, isEditingText: editing, hasShift: shift
+            )
+        }
+        #expect(command("]", 30) == .changeSize(larger: true))
+        #expect(command("[", 33) == .changeSize(larger: false))
+        #expect(command(nil, EditorKeyCommand.leftArrowKeyCode) == .nudge(dx: -1, dy: 0))
+        #expect(command(nil, EditorKeyCommand.downArrowKeyCode, shift: true) == .nudge(dx: 0, dy: 10))
+        #expect(command("]", 30, editing: true) == nil)
     }
 
     @Test("Keys outside the map select nothing")

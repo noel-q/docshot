@@ -9,9 +9,40 @@ public enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
     case highlighter = "Highlighter"
     case redaction = "Redaction"
     case crop = "Crop"
-    
+    case line = "Line"
+    case pen = "Pen"
+    case step = "Step number"
+    case blur = "Blur"
+    case pixelate = "Pixelate"
+    case eyedropper = "Pick a colour from the screen"
+
     public var id: String { rawValue }
-    
+
+    /// The image editor's toolbar, left to right.
+    public static let editorTools: [AnnotationTool] = [
+        .select, .rectangle, .ellipse, .arrow, .line, .pen, .text, .step, .highlighter,
+        .redaction, .blur, .pixelate, .eyedropper, .crop,
+    ]
+
+    /// The capture screen's toolbar: the same tools, with the region first (see `region`).
+    public static let captureTools: [AnnotationTool] = [region] + editorTools.filter { $0 != region }
+
+    /// The video editor draws only these: its preview and its export know no others.
+    public static let videoTools: [AnnotationTool] = [
+        .select, .arrow, .rectangle, .ellipse, .text, .highlighter, .redaction, .crop,
+    ]
+
+    /// On the capture screen the crop tool chooses the region: the same job on the same key.
+    public static let region = AnnotationTool.crop
+
+    /// Whether a press with this tool makes a mark.
+    public var drawsMarks: Bool {
+        switch self {
+        case .select, .crop, .eyedropper: return false
+        default: return true
+        }
+    }
+
     public var systemImage: String {
         switch self {
         case .select: return "cursorarrow"
@@ -22,6 +53,12 @@ public enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         case .highlighter: return "pencil.tip"
         case .redaction: return "eye.slash"
         case .crop: return "crop"
+        case .line: return "line.diagonal"
+        case .pen: return "scribble"
+        case .step: return "1.circle"
+        case .blur: return "drop"
+        case .pixelate: return "square.grid.3x3"
+        case .eyedropper: return "eyedropper"
         }
     }
 
@@ -36,16 +73,31 @@ public enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         case .highlighter: return "H"
         case .redaction: return "X"
         case .crop: return "C"
+        case .line: return "L"
+        case .pen: return "F"
+        case .step: return "N"
+        case .blur: return "B"
+        case .pixelate: return "P"
+        case .eyedropper: return "I"
         }
     }
 
-    /// Toolbar tooltip: the tool name with its key.
-    public var tooltip: String { "\(rawValue) (\(shortcutKey))" }
+    /// Toolbar tooltip: the tool name with its key. Blur and pixelate say what they are not for.
+    public var tooltip: String {
+        switch self {
+        case .blur, .pixelate:
+            return "\(rawValue): can sometimes be undone, so use Redaction to hide secrets (\(shortcutKey))"
+        default:
+            return "\(rawValue) (\(shortcutKey))"
+        }
+    }
 
     /// The tool for a typed key, ignoring case. Nil for anything that is not one tool key.
     public static func tool(forKey characters: String) -> AnnotationTool? {
         let key = characters.uppercased()
         guard key.count == 1 else { return nil }
+        // E is the ellipse in ShareX and in DocShot for Windows.
+        if key == "E" { return .ellipse }
         return allCases.first { String($0.shortcutKey) == key }
     }
 }
@@ -55,10 +107,29 @@ public enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
 public enum EditorKeyCommand: Equatable, Sendable {
     case selectTool(AnnotationTool)
     case copyAndClose
+    /// [ and ]: one step smaller or larger, for whatever the tool or selected mark calls its size.
+    case changeSize(larger: Bool)
+    /// An arrow key: the selected mark moves by this many image pixels, ten times as far with Shift.
+    case nudge(dx: Int, dy: Int)
 
     public static let returnKeyCode: UInt16 = 36
     public static let keypadEnterKeyCode: UInt16 = 76
     public static let escapeKeyCode: UInt16 = 53
+    public static let leftArrowKeyCode: UInt16 = 123
+    public static let rightArrowKeyCode: UInt16 = 124
+    public static let downArrowKeyCode: UInt16 = 125
+    public static let upArrowKeyCode: UInt16 = 126
+
+    /// Cmd+Shift+> and Cmd+Shift+<, the word processor keys for text size: true for larger, nil
+    /// for any other key. They work while typing too.
+    public static func textSizeStep(characters: String?, hasCommand: Bool, hasShift: Bool) -> Bool? {
+        guard hasCommand, hasShift else { return nil }
+        switch characters {
+        case ">", ".": return true
+        case "<", ",": return false
+        default: return nil
+        }
+    }
 
     /// - Parameters:
     ///   - hasCommandModifiers: Command, Option or Control is held. Those chords belong to
@@ -68,12 +139,22 @@ public enum EditorKeyCommand: Equatable, Sendable {
         characters: String?,
         keyCode: UInt16,
         hasCommandModifiers: Bool,
-        isEditingText: Bool
+        isEditingText: Bool,
+        hasShift: Bool = false
     ) -> EditorKeyCommand? {
         guard !hasCommandModifiers, !isEditingText else { return nil }
         if keyCode == returnKeyCode || keyCode == keypadEnterKeyCode {
             return .copyAndClose
         }
+        let step = hasShift ? 10 : 1
+        switch keyCode {
+        case leftArrowKeyCode: return .nudge(dx: -step, dy: 0)
+        case rightArrowKeyCode: return .nudge(dx: step, dy: 0)
+        case upArrowKeyCode: return .nudge(dx: 0, dy: -step)
+        case downArrowKeyCode: return .nudge(dx: 0, dy: step)
+        default: break
+        }
+        if characters == "[" || characters == "]" { return .changeSize(larger: characters == "]") }
         guard let characters, let tool = AnnotationTool.tool(forKey: characters) else { return nil }
         return .selectTool(tool)
     }

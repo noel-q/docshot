@@ -31,6 +31,11 @@ struct DocShotApp: App {
             }
             .disabled(!activityPolicy.allowsScreenshotCapture)
 
+            Button("Capture and Copy (\(hotkeyService.binding(for: .screenshotCopy).shortcutDisplay))") {
+                CaptureCoordinator.shared.startCapture(alwaysCopies: true)
+            }
+            .disabled(!activityPolicy.allowsScreenshotCapture)
+
             Button("Record Screen... (\(hotkeyService.binding(for: .record).shortcutDisplay))") {
                 RecordingCoordinator.shared.startRecording()
             }
@@ -180,6 +185,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyService.shared.register(.screenshot) {
             AppDelegate.startScreenshotCaptureIfAllowed()
         }
+        HotkeyService.shared.register(.screenshotCopy) {
+            AppDelegate.startScreenshotCaptureIfAllowed(alwaysCopies: true)
+        }
         HotkeyService.shared.register(.record) {
             let policy = CaptureActivityPolicy.evaluate(captureState: CaptureCoordinator.shared.state, recordingState: RecordingCoordinator.shared.state)
             switch policy.recordShortcutAction {
@@ -247,9 +255,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// The capture shortcut must not start a screenshot while a recording activity owns the
-    /// screen. This is the only other entry point to `startCapture()` besides the menu item.
+    /// screen. This is the only other entry point to `startCapture()` besides the menu items.
     @MainActor
-    private static func startScreenshotCaptureIfAllowed() {
+    private static func startScreenshotCaptureIfAllowed(alwaysCopies: Bool = false) {
         let policy = CaptureActivityPolicy.evaluate(
             captureState: CaptureCoordinator.shared.state,
             recordingState: RecordingCoordinator.shared.state
@@ -258,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSSound.beep()
             return
         }
-        CaptureCoordinator.shared.startCapture()
+        CaptureCoordinator.shared.startCapture(alwaysCopies: alwaysCopies)
     }
 
     @MainActor

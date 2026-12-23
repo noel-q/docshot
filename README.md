@@ -35,15 +35,20 @@ there is one; to update, download it and replace the copy in Applications.
 ## What it does
 
 DocShot lives in the menu bar and keeps every capture explicit: pick exactly what to capture, mark
-it up, then copy, save or discard. Clipboard history is there if you want it, and off until you
+it up, then paste, save or close it. Clipboard history is there if you want it, and off until you
 switch it on. No account, no cloud, no analytics.
 
 ### Screenshots
 
-- `⌃⌥⌘S` from any app (rebindable). Hover to pick a window, or drag an exact region across displays.
-- A small preview offers Copy, Save, Edit and Discard, so most captures never need the editor.
-- The editor has arrows, shapes, text, highlights, opaque redaction, crop, undo and export sizes, with
-  single-key tools and Return to copy.
+- `⌃⌥⌘S` from any app (rebindable). The screen freezes: click a window, or drag an exact region across
+  displays.
+- Mark it up right there, before or after choosing the region: arrows, lines, a pen, shapes, text,
+  numbered steps, highlights, blur, pixelate and opaque redaction, each on a single key.
+- **Each screenshot is copied to the clipboard as soon as you take it**, replacing what was there. Turn off
+  "Copy automatically" in Settings, under Capture, to copy only when you choose Copy. `⌃⌥⌘C` always copies.
+- A small preview offers Copy, Save, Edit, Float and Recapture, and never blocks the next capture.
+- The editor adds crop, export sizes, and any colour from a picker or from the screen.
+- Use redaction for secrets: blurred or pixelated text can sometimes be recovered.
 
 <p align="center">
   <picture>
@@ -84,7 +89,10 @@ switch it on. No account, no cloud, no analytics.
 
 - Everything you capture or copy stays on your Mac. Nothing is uploaded, synced or tracked.
 - Screen recording permission is used only for the capture or recording you start.
-- Nothing is written to disk or the clipboard until you choose Copy or Save.
+- No screenshot is saved to a file until you choose Save. If you switch clipboard history on, Captures also
+  keeps your recent screenshots on your Mac.
+- Screenshots are copied to the clipboard automatically unless you turn that off in Settings, under
+  Capture. Recordings are never copied unless you choose Copy GIF.
 - Clipboard history is off by default, skips anything a password manager marks as concealed, never reads
   the apps you exclude, and is stored only for your user account.
 - The one network request is a daily check of this repository's releases for a newer build. It sends

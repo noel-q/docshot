@@ -14,15 +14,17 @@ private let family = UInt32(controlKey | optionKey | cmdKey)
 @Suite("Global Shortcut Default Table Tests")
 struct GlobalShortcutDefaultTableTests {
 
-    @Test("The table has exactly three actions")
-    func testThreeActions() {
-        #expect(ShortcutAction.allCases == [.screenshot, .record, .openWindow])
+    @Test("The table has exactly four actions")
+    func testFourActions() {
+        #expect(ShortcutAction.allCases == [.screenshot, .screenshotCopy, .record, .openWindow])
     }
 
-    @Test("Defaults are Control+Option+Command with S, R and V")
+    @Test("Defaults are Control+Option+Command with S, C, R and V")
     func testDefaults() {
         #expect(ShortcutAction.screenshot.defaultBinding
                 == ShortcutBinding(keyCode: UInt32(kVK_ANSI_S), modifiers: family, keyDisplay: "S"))
+        #expect(ShortcutAction.screenshotCopy.defaultBinding
+                == ShortcutBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: family, keyDisplay: "C"))
         #expect(ShortcutAction.record.defaultBinding
                 == ShortcutBinding(keyCode: UInt32(kVK_ANSI_R), modifiers: family, keyDisplay: "R"))
         #expect(ShortcutAction.openWindow.defaultBinding
@@ -32,13 +34,15 @@ struct GlobalShortcutDefaultTableTests {
     @Test("Defaults display as one-hand chords")
     func testDisplay() {
         #expect(ShortcutAction.screenshot.defaultBinding.shortcutDisplay == "⌃⌥⌘S")
+        #expect(ShortcutAction.screenshotCopy.defaultBinding.shortcutDisplay == "⌃⌥⌘C")
         #expect(ShortcutAction.record.defaultBinding.shortcutDisplay == "⌃⌥⌘R")
         #expect(ShortcutAction.openWindow.defaultBinding.shortcutDisplay == "⌃⌥⌘V")
     }
 
-    @Test("All three shortcuts are registered now that the DocShot window exists (C2)")
+    @Test("All four shortcuts are registered now that the DocShot window exists (C2)")
     func testAllRegistrable() {
         #expect(ShortcutAction.screenshot.isRegistrable)
+        #expect(ShortcutAction.screenshotCopy.isRegistrable)
         #expect(ShortcutAction.record.isRegistrable)
         #expect(ShortcutAction.openWindow.isRegistrable)
     }

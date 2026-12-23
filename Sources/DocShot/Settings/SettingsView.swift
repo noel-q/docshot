@@ -774,6 +774,10 @@ struct SavingSettingsGroup: View {
 
 struct CaptureSettingsView: View {
     @ObservedObject private var themeController = ThemeController.shared
+    @AppStorage(CaptureSettings.Key.copiesAutomatically) private var copiesAutomatically = true
+    @AppStorage(CaptureSettings.Key.keepsRegion) private var keepsRegion = false
+    @AppStorage(CaptureSettings.Key.cardStays) private var cardStays = false
+    @AppStorage(CaptureSettings.Key.cardSeconds) private var cardSeconds = CaptureSettings.defaultCardSeconds
     @State private var includeCursor: Bool = UserDefaults.standard.bool(forKey: "DocShotIncludeCursor")
     @State private var playCaptureSound: Bool = CaptureSound.isEnabled()
     @State private var screenshotSound: String = CaptureSound.screenshotSound()
@@ -789,6 +793,7 @@ struct CaptureSettingsView: View {
     var body: some View {
         SettingsPage {
             screenshotsGroup
+            previewGroup
             recordingsGroup
         }
         .onChange(of: includeCursor) { _, value in UserDefaults.standard.set(value, forKey: "DocShotIncludeCursor") }
@@ -801,6 +806,20 @@ struct CaptureSettingsView: View {
 
     private var screenshotsGroup: some View {
         SettingsGroup(title: "Screenshots") {
+            SettingsToggleRow(
+                title: "Copy automatically",
+                detail: "Every screenshot replaces what is on the clipboard as soon as you take it. Turn this off to copy only when you choose Copy.",
+                accessibilityName: "Copy screenshots to the clipboard automatically",
+                isOn: $copiesAutomatically
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                title: "Keep the region open",
+                detail: "Adjust it and draw on it, then press Return. Off, letting go takes the screenshot; hold Option to keep one open.",
+                accessibilityName: "Keep the region open after selecting it",
+                isOn: $keepsRegion
+            )
+            SettingsDivider()
             SettingsToggleRow(
                 title: "Include the pointer",
                 detail: "Screenshots show the mouse pointer. Off by default.",
@@ -821,6 +840,26 @@ struct CaptureSettingsView: View {
             .disabled(!playCaptureSound)
         }
         .onChange(of: screenshotSound) { _, value in storeScreenshotSound(value) }
+    }
+
+    /// How long a preview card stays. It never goes before the screenshot is safe somewhere.
+    private var previewGroup: some View {
+        SettingsGroup(
+            title: "Preview cards",
+            note: "A card waits until its screenshot is copied, saved, floating or in Captures. While it is up, DocShot keeps the frozen screen in memory so you can choose the region again."
+        ) {
+            SettingsToggleRow(title: "Stay until I close them", isOn: $cardStays)
+            SettingsDivider()
+            SettingsRow(title: "Stay for") {
+                Text("\(cardSeconds) s")
+                    .font(Quiet.Font.ui.monospacedDigit())
+                    .foregroundStyle(Quiet.inkMuted)
+                Stepper("Stay for", value: $cardSeconds, in: CaptureSettings.cardSecondsRange)
+                    .labelsHidden()
+            }
+            .disabled(cardStays)
+            .opacity(cardStays ? 0.5 : 1)
+        }
     }
 
     private var recordingsGroup: some View {
@@ -899,6 +938,22 @@ struct ShortcutsSettingsView: View {
         ("Clear the search, then close", "esc"),
     ]
 
+    /// The capture screen's keys, for the same reason.
+    static let captureKeys: [(action: String, keys: String)] = [
+        ("Choose the region", "tab"),
+        ("Square region", "⇧ drag"),
+        ("Move the region while drawing it", "space"),
+        ("Keep the region open", "⌥ drag"),
+        ("Nudge the region or mark", "← → ↑ ↓"),
+        ("Take this display", "`"),
+        ("Take everything", "space"),
+        ("Copy, save, float or edit", "⌘C ⌘S ⌘F ⌘E"),
+        ("Smaller or larger", "[ ]"),
+        ("Bring back the last drawings", "G"),
+        ("Take the picture again", "⌘R"),
+        ("Go back a step, then cancel", "esc"),
+    ]
+
     @ObservedObject private var themeController = ThemeController.shared
     @ObservedObject private var hotkeyService = HotkeyService.shared
     @State private var registrationError: String? = HotkeyService.shared.lastError
@@ -929,6 +984,17 @@ struct ShortcutsSettingsView: View {
                 Label(registrationError, systemImage: "exclamationmark.triangle")
                     .font(Quiet.Font.caption)
                     .foregroundStyle(Quiet.danger)
+            }
+            SettingsGroup(
+                title: "On the capture screen",
+                note: "Each tool shows its key when you point at it."
+            ) {
+                ForEach(Array(Self.captureKeys.enumerated()), id: \.offset) { index, key in
+                    if index > 0 { SettingsDivider() }
+                    SettingsRow(title: key.action) {
+                        KeyHint(keys: key.keys)
+                    }
+                }
             }
             SettingsGroup(
                 title: "In the DocShot window",

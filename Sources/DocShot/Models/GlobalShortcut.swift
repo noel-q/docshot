@@ -1,10 +1,11 @@
 import Foundation
 import Carbon
 
-/// The global shortcuts DocShot owns. The rule is three, no more: everything else is a menu
-/// item or a key inside a window.
+/// The global shortcuts DocShot owns. The rule is four, no more: everything else is a menu item
+/// or a key inside a window. (It was three until "Screenshot and copy", which testers asked for.)
 public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     case screenshot
+    case screenshotCopy
     case record
     case openWindow
 
@@ -13,6 +14,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     public var title: String {
         switch self {
         case .screenshot: return "Screenshot"
+        case .screenshotCopy: return "Screenshot and copy"
         case .record: return "Record (start or stop)"
         case .openWindow: return "Open clipboard history"
         }
@@ -22,7 +24,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
     /// it opens existed; that window arrived in C2.
     public var isRegistrable: Bool {
         switch self {
-        case .screenshot, .record, .openWindow: return true
+        case .screenshot, .screenshotCopy, .record, .openWindow: return true
         }
     }
 
@@ -32,6 +34,7 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         case .screenshot: return 1
         case .record: return 3
         case .openWindow: return 4
+        case .screenshotCopy: return 5
         }
     }
 
@@ -40,6 +43,8 @@ public enum ShortcutAction: String, CaseIterable, Identifiable, Sendable {
         switch self {
         case .screenshot:
             return ShortcutBinding(keyCode: UInt32(kVK_ANSI_S), modifiers: family, keyDisplay: "S")
+        case .screenshotCopy:
+            return ShortcutBinding(keyCode: UInt32(kVK_ANSI_C), modifiers: family, keyDisplay: "C")
         case .record:
             return ShortcutBinding(keyCode: UInt32(kVK_ANSI_R), modifiers: family, keyDisplay: "R")
         case .openWindow:

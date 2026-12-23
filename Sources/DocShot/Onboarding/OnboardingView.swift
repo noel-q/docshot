@@ -173,7 +173,7 @@ private struct WelcomePage: View {
                 .accessibilityHidden(true)
             PageHeading(
                 page: .welcome,
-                text: "DocShot waits in the menu bar. Nothing is saved or sent anywhere until you choose."
+                text: "DocShot waits in the menu bar. Nothing is saved to a file or sent anywhere until you choose."
             )
         }
         SettingsGroup(title: "Your shortcuts", note: "They work from any app. Change them in Settings, under Shortcuts.") {
@@ -196,9 +196,9 @@ private struct ScreenshotsPage: View {
         )
         SettingsGroup(
             title: "Then a preview shows in the corner",
-            note: "Edit adds arrows, boxes, text and highlights, hides private details, and crops."
+            note: "Each screenshot is also copied for you, replacing what is on the clipboard. To copy only when you choose Copy, turn that off in Settings, under Capture."
         ) {
-            ForEach(Array(PreviewThumbnailAction.displayOrder.enumerated()), id: \.offset) { index, action in
+            ForEach(Array([PreviewThumbnailAction.copy, .save, .edit, .discard].enumerated()), id: \.offset) { index, action in
                 if index > 0 { SettingsDivider() }
                 KeyRow(title: action.title, keys: action.keyHint)
             }

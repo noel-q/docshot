@@ -117,8 +117,11 @@ Recorded so they are chosen rather than forgotten:
   (a second `escapeSession.begin` site). Untested in both toolchains.
 - The late-snapshot generation guard in `beginSelection` is verified on-device only; see
   [DEVICE_VERIFICATION.md](DEVICE_VERIFICATION.md).
-- `startCapture`'s state guards, including the `.editing` discard confirmation, call
-  `NSAlert.runModal()` directly and are not reachable from a test without injection.
+- `EditorWindowController.mayOpenAnother` calls `NSAlert.runModal()` directly and is not reachable from a
+  test without injection. When it asks is decided by `DiscardCapturePrompt.isNeeded`, which is tested.
+- The capture screen's views (`CaptureOverlayView`, `CaptureToolbarView`, `CaptureScreenModel`) are app-only
+  and untested. They own no rules: every press and key goes to `CaptureSession`, which runs in both
+  toolchains.
 - A Carbon-level failure inside `HotkeyService.registerTemporaryEscape` cannot be forced from a
   test. Only the protocol-level failure is covered, via the spy in the shared suite.
 - `RecordingCoordinator` is app-only for the same reason `CaptureCoordinator` is, so its effect

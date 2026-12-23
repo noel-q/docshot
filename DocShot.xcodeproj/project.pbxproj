@@ -247,6 +247,12 @@
 		E6E420E72C207402796E35A5 /* ColourPickerPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E63871B9AE75C60A2E2E346F /* ColourPickerPanel.swift */; };
 		E64AD06E4E493918CBDA1CDD /* MarkToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6F0145F01608A0F7C84906F /* MarkToolbar.swift */; };
 		E6345CCA58803D4CEA663C0E /* CaptureSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6D029BF27F0D4BF7E0ADBA1 /* CaptureSettingsTests.swift */; };
+		E673A7D2A07BA418AD95C2A8 /* CaptureSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64EF8F21187ADE4DFDF7E33 /* CaptureSession.swift */; };
+		E6861DDF7EADEF648A1A7722 /* CaptureSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = E64EF8F21187ADE4DFDF7E33 /* CaptureSession.swift */; };
+		E664EF119AF2174852777DD4 /* FrozenDesktop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69BD5E379C8357A58D05948 /* FrozenDesktop.swift */; };
+		E6EB541034BB755F384F5FCD /* FrozenDesktop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E69BD5E379C8357A58D05948 /* FrozenDesktop.swift */; };
+		E627EC5DDFD838EE65B99620 /* CaptureSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E67AA8DC9645AD522CC3D583 /* CaptureSessionTests.swift */; };
+		E6CC82B978A94AB72A160C6E /* FrozenDesktopTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E65D13030D369F997BEAD4ED /* FrozenDesktopTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -428,6 +434,10 @@
 		E63871B9AE75C60A2E2E346F /* ColourPickerPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = ColourPickerPanel.swift; path = Sources/DocShot/Editor/ColourPickerPanel.swift; sourceTree = "<group>"; };
 		E6F0145F01608A0F7C84906F /* MarkToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = MarkToolbar.swift; path = Sources/DocShot/Editor/MarkToolbar.swift; sourceTree = "<group>"; };
 		E6D029BF27F0D4BF7E0ADBA1 /* CaptureSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSettingsTests.swift; path = Tests/DocShotTests/CaptureSettingsTests.swift; sourceTree = "<group>"; };
+		E64EF8F21187ADE4DFDF7E33 /* CaptureSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSession.swift; path = Sources/DocShot/Models/CaptureSession.swift; sourceTree = "<group>"; };
+		E69BD5E379C8357A58D05948 /* FrozenDesktop.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FrozenDesktop.swift; path = Sources/DocShot/Models/FrozenDesktop.swift; sourceTree = "<group>"; };
+		E67AA8DC9645AD522CC3D583 /* CaptureSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureSessionTests.swift; path = Tests/DocShotTests/CaptureSessionTests.swift; sourceTree = "<group>"; };
+		E65D13030D369F997BEAD4ED /* FrozenDesktopTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = FrozenDesktopTests.swift; path = Tests/DocShotTests/FrozenDesktopTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -600,6 +610,8 @@
 				E69E4A6982C44637713E9AD3 /* CaptureSettings.swift */,
 				E63871B9AE75C60A2E2E346F /* ColourPickerPanel.swift */,
 				E6F0145F01608A0F7C84906F /* MarkToolbar.swift */,
+				E64EF8F21187ADE4DFDF7E33 /* CaptureSession.swift */,
+				E69BD5E379C8357A58D05948 /* FrozenDesktop.swift */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
@@ -655,6 +667,8 @@
 				E6AA9DDF776AE68512112F5D /* MarkGeometryTests.swift */,
 				E6EC06A0DBDFAB5D51868F55 /* MarkRenderingTests.swift */,
 				E6D029BF27F0D4BF7E0ADBA1 /* CaptureSettingsTests.swift */,
+				E67AA8DC9645AD522CC3D583 /* CaptureSessionTests.swift */,
+				E65D13030D369F997BEAD4ED /* FrozenDesktopTests.swift */,
 			);
 			name = Tests;
 			sourceTree = "<group>";
@@ -871,6 +885,8 @@
 				E698E01688F6DFE678F55989 /* CaptureSettings.swift in Sources */,
 				E6E420E72C207402796E35A5 /* ColourPickerPanel.swift in Sources */,
 				E64AD06E4E493918CBDA1CDD /* MarkToolbar.swift in Sources */,
+				E673A7D2A07BA418AD95C2A8 /* CaptureSession.swift in Sources */,
+				E664EF119AF2174852777DD4 /* FrozenDesktop.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -995,6 +1011,10 @@
 				E673E8F7F46AC2CCF1CC8E30 /* MarkRenderingTests.swift in Sources */,
 				E6A897B168F991AD313AE7C4 /* CaptureSettings.swift in Sources */,
 				E6345CCA58803D4CEA663C0E /* CaptureSettingsTests.swift in Sources */,
+				E6861DDF7EADEF648A1A7722 /* CaptureSession.swift in Sources */,
+				E6EB541034BB755F384F5FCD /* FrozenDesktop.swift in Sources */,
+				E627EC5DDFD838EE65B99620 /* CaptureSessionTests.swift in Sources */,
+				E6CC82B978A94AB72A160C6E /* FrozenDesktopTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -280,11 +280,11 @@ public final class EditorViewModel: ObservableObject {
         }
         if activeTool != .crop { selectedAnnotationID = nil }
         if activeTool == .step {
-            addAnnotation(.step(at: point, style: nextStyle))
+            addAnnotation(AnnotationItem.step(at: point, style: nextStyle))
             return
         }
         drawStart = point
-        draft = .started(with: activeTool, at: point, style: nextStyle)
+        draft = AnnotationItem.started(with: activeTool, at: point, style: nextStyle)
     }
 
     public func pointerDragged(to point: CGPoint, modifiers: CaptureModifiers = []) {

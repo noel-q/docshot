@@ -73,7 +73,9 @@
     "Sources/DocShot/Models/CaptureGeometry.swift",
     "Sources/DocShot/Models/ColourMaths.swift",
     "Sources/DocShot/Editor/MarkRenderer.swift",
-    "Sources/DocShot/Models/CaptureSettings.swift"
+    "Sources/DocShot/Models/CaptureSettings.swift",
+    "Sources/DocShot/Models/CaptureSession.swift",
+    "Sources/DocShot/Models/FrozenDesktop.swift"
   ],
 
   "appOnlyProductionSources": [

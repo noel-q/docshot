@@ -142,7 +142,7 @@ struct MarkGeometryTests {
         var turned = AnnotationItem(type: .pixelate(rect: CGRect(x: 1, y: 2, width: 3, height: 4)), extras: style.extras)
         turned.rotation = 0.5
         let marks = [
-            turned, .step(at: CGPoint(x: 5, y: 5), style: style),
+            turned, AnnotationItem.step(at: CGPoint(x: 5, y: 5), style: style),
             AnnotationItem(type: .pen(points: [.zero, CGPoint(x: 4, y: 4)])),
             AnnotationItem(type: .line(start: .zero, end: CGPoint(x: 4, y: 4))),
         ]

@@ -409,7 +409,7 @@ public enum MarkDrag: Equatable, Sendable {
             return handle == .turn ? .turn(start: point, from: selected) : .resize(handle, start: point, from: selected)
         }
         if tool == .select {
-            return marks.last { $0.contains(point, tolerance: tolerance) }.map { .move(start: point, from: $0) }
+            return marks.last { $0.contains(point, tolerance: tolerance) }.map { MarkDrag.move(start: point, from: $0) }
         }
         guard let selected, selected.isGripped(at: point, tolerance: tolerance) else { return nil }
         return .move(start: point, from: selected)

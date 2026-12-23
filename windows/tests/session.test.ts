@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { Point } from '../src/core/geometry.ts'
-import { stepNumber } from '../src/core/marks.ts'
+import { stepLabel, stepNumber } from '../src/core/marks.ts'
 import { CaptureSession, type Mods, type Setup } from '../src/core/session.ts'
+import { DEFAULT_STYLE, readStyle, withStyle } from '../src/core/style.ts'
+import { readSettings } from '../src/settings.ts'
+import { hexToHsv, hsvToHex, parseHex } from '../src/core/colour.ts'
 
 const desktop = { x: 0, y: 0, width: 3840, height: 1080 }
 const left = { x: 0, y: 0, width: 1920, height: 1080 }, right = { ...left, x: 1920 }
@@ -10,7 +13,7 @@ const front = { x: 100, y: 100, width: 800, height: 600 }, back = { x: 50, y: 50
 const at = (x: number, y: number): Point => ({ x, y })
 
 const start = (over: Partial<Setup> = {}): CaptureSession =>
-  new CaptureSession({ desktop, monitors: [left, right], windows: [front, back], keepRegion: false, pointer: at(3000, 500), ...over })
+  new CaptureSession({ desktop, monitors: [left, right], windows: [front, back], keepRegion: false, pointer: at(3000, 500), measure: (text, style) => ({ width: text.length * style.textSize, height: style.textSize }), ...over })
 
 function drag(s: CaptureSession, a: Point, b: Point, mods: Mods = {}): void {
   s.press(a); s.move(b, mods); s.release(b, mods)
@@ -138,17 +141,17 @@ describe('marks', () => {
     const s = start()
     s.key('r'); drag(s, at(10, 10), at(90, 90))
     s.setStyle({ colour: '#000000' })
-    assert.equal(s.marks[0]!.colour, '#e63333')
+    assert.equal(s.marks[0]!.style.colour, '#e63333')
     s.key('v'); drag(s, at(50, 50), at(50, 50)); s.setStyle({ colour: '#ffffff' })
-    assert.equal(s.marks[0]!.colour, '#ffffff')
+    assert.equal(s.marks[0]!.style.colour, '#ffffff')
   })
   test('typing owns the keyboard, and empty text is dropped', () => {
     const s = start()
     s.key('t'); s.press(at(50, 50))
     assert.equal(s.key('r'), false)
-    s.finishText('  ', { width: 0, height: 0 })
+    s.finishText('  ')
     assert.equal(s.marks.length, 0)
-    s.press(at(50, 50)); s.finishText('Hi', { width: 20, height: 20 })
+    s.press(at(50, 50)); s.finishText('Hi')
     assert.equal(s.marks.length, 1)
   })
 })
@@ -176,4 +179,124 @@ describe('leaving', () => {
     s.secondary(at(3000, 500))
     assert.equal(s.outcome?.kind, 'cancelled')
   })
+})
+
+describe('style', () => {
+  test('one slider drag is one undo, and the next is another', () => {
+    const s = start()
+    s.key('r'); drag(s, at(10, 10), at(90, 90))
+    s.key('v'); drag(s, at(50, 50), at(50, 50))
+    for (const width of [5, 6, 7]) s.setStyle({ width }, 'first')
+    for (const width of [8, 9]) s.setStyle({ width }, 'second')
+    s.undo(); assert.equal(s.marks[0]!.style.width, 7)
+    s.undo(); assert.equal(s.marks[0]!.style.width, 4)
+  })
+  test('a shape never loses both border and fill', () => {
+    const filled = withStyle(DEFAULT_STYLE, { border: false })
+    assert.equal(filled.fill, DEFAULT_STYLE.colour)
+    assert.equal(withStyle(filled, { fill: null }).border, true)
+  })
+  test('text is measured again when its size changes', () => {
+    const s = start()
+    s.key('t'); s.press(at(50, 50)); s.finishText('Hi')
+    s.key('v'); drag(s, at(55, 55), at(55, 55)); s.setStyle({ textSize: 50 })
+    const m = s.marks[0]!
+    assert.deepEqual(m.kind === 'text' && m.box, { width: 100, height: 50 })
+  })
+  test('[ and ] change the size that fits the tool, within limits', () => {
+    const s = start()
+    assert.equal(s.key(']'), false)
+    s.key('a'); s.key(']'); assert.equal(s.style.width, 5)
+    for (let i = 0; i < 20; i++) s.key('[')
+    assert.equal(s.style.width, 1)
+    s.key('b'); s.key(']'); assert.equal(s.style.strength, DEFAULT_STYLE.strength + 1)
+  })
+  test('a damaged saved style falls back piece by piece', () => {
+    assert.deepEqual(readStyle(null), DEFAULT_STYLE)
+    assert.deepEqual(readStyle({ colour: 'red', width: 9999, dash: 'wavy', fill: '#00ff00', bold: 1 }), { ...DEFAULT_STYLE, width: 40, fill: '#00ff00' })
+  })
+  test('the eyedropper keeps the selection and returns to the tool before it', () => {
+    const s = start()
+    s.key('r'); drag(s, at(10, 10), at(90, 90))
+    s.key('v'); drag(s, at(50, 50), at(50, 50))
+    s.key('i'); s.key('i')
+    assert.equal(s.selected?.kind, 'rectangle')
+    s.key('Escape')
+    assert.equal(s.tool, 'select')
+    assert.equal(s.selected?.kind, 'rectangle')
+  })
+  test('colours survive the trip through the picker', () => {
+    for (const hex of ['#e63333', '#000000', '#ffffff', '#123456', '#00ff7f', '#8040c0']) assert.equal(hsvToHex(hexToHsv(hex)), hex)
+    assert.equal(parseHex(' #ABC '), '#aabbcc')
+    assert.equal(parseHex('12345'), null)
+  })
+  test('steps can be lettered', () => {
+    assert.deepEqual([1, 26, 27, 52, 53].map(n => stepLabel(n, 'letters')), ['A', 'Z', 'AA', 'AZ', 'BA'])
+  })
+})
+
+describe('capture again', () => {
+  const finished = (): CaptureSession => {
+    const s = start()
+    s.key('a'); drag(s, at(10, 10), at(200, 100))
+    s.key('r'); drag(s, at(300, 300), at(400, 400))
+    s.key('Tab'); drag(s, at(1000, 0), at(1200, 300))
+    return s
+  }
+  test('keeps every mark, still editable and undoable', () => {
+    const old = finished(), s = start()
+    s.resume(old.snapshot(), 'reselect')
+    assert.equal(s.region, null)
+    assert.equal(s.tool, 'region')
+    s.key('v'); drag(s, at(350, 350), at(360, 350))
+    const box = s.marks[1]!
+    assert.equal(box.kind === 'rectangle' && box.rect.x, 310)
+    s.undo(); s.undo()
+    assert.equal(s.marks.length, 1)
+    s.key('Tab'); drag(s, at(0, 0), at(500, 500))
+    assert.equal(ended(s), 'done')
+  })
+  test('new marks never share an id with old ones', () => {
+    const s = start()
+    s.resume(finished().snapshot(), 'reselect')
+    s.key('l'); drag(s, at(600, 600), at(700, 700))
+    assert.equal(new Set(s.marks.map(m => m.id)).size, 3)
+  })
+  test('leaves the finished capture alone, so cancelling loses nothing', () => {
+    const before = finished().snapshot(), s = start()
+    s.resume(before, 'reselect')
+    s.key('v'); drag(s, at(350, 350), at(350, 350)); s.key('Delete')
+    assert.equal(s.marks.length, 1)
+    assert.equal(before.marks.length, 2)
+  })
+  test('Edit keeps the region', () => {
+    const s = start()
+    s.resume(finished().snapshot(), 'edit')
+    assert.equal(s.region?.x, 1000)
+    assert.equal(s.tool, 'select')
+    assert.equal(s.key('Enter'), true)
+  })
+  test('G brings the last drawings onto a new capture, once', () => {
+    const s = start({ previous: finished().marks })
+    s.key('g'); s.key('g')
+    assert.equal(s.marks.length, 2)
+    s.undo()
+    assert.equal(s.marks.length, 0)
+  })
+  test('text can be changed, and clearing it removes it', () => {
+    const s = start()
+    s.key('t'); s.press(at(50, 50)); s.finishText('Hi')
+    assert.equal(s.editText(at(55, 55)), false)
+    s.key('v'); assert.equal(s.editText(at(55, 55)), true)
+    s.finishText('Hello')
+    const m = s.marks[0]!
+    assert.equal(m.kind === 'text' && m.text, 'Hello')
+    s.editText(at(55, 55)); s.finishText('')
+    assert.equal(s.marks.length, 0)
+  })
+})
+
+test('settings: copying is on unless it was turned off, and damage is ignored', () => {
+  for (const text of [null, '', '{oops', '5', '{"copyAutomatically":"no"}']) assert.equal(readSettings(text).copyAutomatically, true)
+  assert.equal(readSettings('{"copyAutomatically":false}').copyAutomatically, false)
 })

@@ -1,7 +1,7 @@
 # DocShot for Windows
 
-In development. The capture screen runs; the app round it (shortcut, screen capture, clipboard, preview) doesn't exist
-yet. Plans: [capture workflow](../docs/WINDOWS_CAPTURE_WORKFLOW.md) and
+In development. Capturing, drawing and the card afterwards run in a browser on a made-up desktop. The desktop app round
+them (global shortcut, real screen capture, separate windows) doesn't exist yet. Plans: [capture workflow](../docs/WINDOWS_CAPTURE_WORKFLOW.md) and
 [PR 19](https://github.com/noel-q/docshot/pull/19).
 
 ```powershell
@@ -9,8 +9,8 @@ npm install
 npm run dev
 ```
 
-Then open <http://localhost:1420/overlay.html> to try the capture screen on a made-up desktop. Add `?keep` to keep the
-region open after selecting it.
+Then open <http://localhost:1420/overlay.html> and press F8. Copy and Save are real, so they
+use your clipboard and Downloads folder.
 
 | Command | Does |
 | --- | --- |
@@ -21,4 +21,6 @@ region open after selecting it.
 
 - `src/core/`: capture rules and geometry, with no drawing or DOM
 - `src/render.ts`: draws marks, shared by the capture screen, export and later the editor
-- `src/host.ts`: what the capture screen needs from the app round it
+- `src/capture-screen.ts`, `src/toolbar.ts`, `src/colour-picker.ts`: the capture screen
+- `src/app.ts`, `src/preview-card.ts`, `src/pin.ts`: what happens after a capture
+- `src/host.ts`: what DocShot needs from the system. `src/demo-host.ts` is the browser's version

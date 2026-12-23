@@ -1,5 +1,4 @@
 import type { Point, Rect } from './core/geometry.ts'
-import type { Action } from './core/session.ts'
 import type { Picture } from './render.ts'
 
 /** The frozen desktop and what was on it. All coordinates start at the picture's top left. */
@@ -8,12 +7,13 @@ export interface Frame {
   monitors: Rect[]
   windows: Rect[]
   pointer: Point
-  keepRegion: boolean
 }
 
-/** What the capture screen needs from the app round it. */
+/** What DocShot needs from the system round it: a browser for the demo, the desktop app later. */
 export interface Host {
-  onCapture(start: (frame: Frame) => void): void
-  finish(action: Action, picture: OffscreenCanvas): Promise<void>
-  cancel(): void
+  onShortcut(press: () => void): void
+  capture(): Promise<Frame>
+  copy(png: Blob): Promise<void>
+  /** False when the person backs out of choosing a file. */
+  save(png: Blob, name: string): Promise<boolean>
 }

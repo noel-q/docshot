@@ -1,0 +1,24 @@
+import { DEFAULT_STYLE, type Style, readStyle } from './core/style.ts'
+
+export interface Settings {
+  /** Finishing a capture copies it. Turned off, the Copy button does it. */
+  copyAutomatically: boolean
+  keepRegion: boolean
+  style: Style
+}
+
+const KEY = 'docshot.settings'
+
+export function readSettings(text: string | null): Settings {
+  let saved: Record<string, unknown> = {}
+  try { saved = (text && JSON.parse(text)) || {} } catch { /* Damaged settings are the same as none. */ }
+  const flag = (key: string, fallback: boolean): boolean => typeof saved[key] === 'boolean' ? saved[key] : fallback
+  return {
+    copyAutomatically: flag('copyAutomatically', true),
+    keepRegion: flag('keepRegion', false),
+    style: saved.style ? readStyle(saved.style) : DEFAULT_STYLE,
+  }
+}
+
+export const loadSettings = (): Settings => readSettings(localStorage.getItem(KEY))
+export const saveSettings = (s: Settings): void => localStorage.setItem(KEY, JSON.stringify(s))

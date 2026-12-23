@@ -1,68 +1,120 @@
+import { readableOn } from './core/colour.ts'
 import type { Rect } from './core/geometry.ts'
-import { type Mark, highlightWidth, stepNumber, stepRadius } from './core/marks.ts'
+import { type Mark, type Size, bounds, highlightWidth, stepLabel, stepNumber, stepRadius } from './core/marks.ts'
+import type { Style } from './core/style.ts'
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export type Picture = HTMLCanvasElement | OffscreenCanvas
 
-export const TEXT_FONT = '"Segoe UI", system-ui, sans-serif'
-export const textFont = (size: number): string => `600 ${size}px ${TEXT_FONT}`
+const FONT = '"Segoe UI", system-ui, sans-serif'
+export const textFont = (s: Style, size = s.textSize): string => `${s.italic ? 'italic ' : ''}${s.bold ? 700 : 400} ${size}px ${FONT}`
 export const LINE_HEIGHT = 1.25
 
-/** Draws one mark. The capture screen, the editor and the export all use this, so they always match. */
+let ruler: OffscreenCanvasRenderingContext2D | null = null
+export function measureText(text: string, style: Style): Size {
+  ruler ??= new OffscreenCanvas(1, 1).getContext('2d')!
+  ruler.font = textFont(style)
+  const lines = text.split('\n')
+  return {
+    width: Math.ceil(Math.max(...lines.map(l => ruler!.measureText(l).width))),
+    height: Math.ceil(lines.length * style.textSize * LINE_HEIGHT),
+  }
+}
+
+/** Draws one mark. The capture screen, the export and later the editor all use this, so they always match. */
 export function drawMark(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): void {
+  const canShade = m.kind !== 'blur' && m.kind !== 'pixelate' && m.kind !== 'redact' && m.kind !== 'highlight'
+  if (!m.style.shadow || !canShade) { g.save(); paint(g, m, marks, picture); g.restore(); return }
+  // Painted once on its own first, so a border doesn't drop a shadow onto its own fill.
+  const b = bounds(m), pad = m.style.width * 5 + 20
+  const x = Math.floor(b.x - pad), y = Math.floor(b.y - pad)
+  const layer = new OffscreenCanvas(Math.ceil(b.width + pad * 2), Math.ceil(b.height + pad * 2)), l = layer.getContext('2d')!
+  l.translate(-x, -y)
+  paint(l, m, marks, picture)
   g.save()
-  g.strokeStyle = g.fillStyle = m.colour
-  g.lineWidth = m.width
+  g.shadowColor = 'rgb(0 0 0 / 0.55)'; g.shadowBlur = 8; g.shadowOffsetX = 2; g.shadowOffsetY = 3
+  g.drawImage(layer, x, y)
+  g.restore()
+}
+
+function paint(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): void {
+  const s = m.style
+  g.strokeStyle = g.fillStyle = s.colour
+  g.lineWidth = s.width
   g.lineCap = g.lineJoin = 'round'
   switch (m.kind) {
-    case 'rectangle': g.lineJoin = 'miter'; g.strokeRect(m.rect.x, m.rect.y, m.rect.width, m.rect.height); break
-    case 'ellipse': {
+    case 'rectangle': case 'ellipse': {
       const { x, y, width, height } = m.rect
-      g.beginPath(); g.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2); g.stroke()
+      g.beginPath()
+      if (m.kind === 'ellipse') g.ellipse(x + width / 2, y + height / 2, width / 2, height / 2, 0, 0, Math.PI * 2)
+      else if (s.corner) g.roundRect(x, y, width, height, Math.min(s.corner, width / 2, height / 2))
+      else { g.lineJoin = 'miter'; g.rect(x, y, width, height) }
+      if (s.fill) { g.fillStyle = s.fill; g.globalAlpha = s.fillOpacity; g.fill(); g.globalAlpha = 1 }
+      if (s.border) { setDash(g, s); g.stroke() }
       break
     }
     case 'redact': g.fillStyle = '#000'; g.fillRect(m.rect.x, m.rect.y, m.rect.width, m.rect.height); break
-    case 'blur': case 'pixelate': drawObscured(g, m.kind, m.rect, m.width, picture); break
-    case 'line': g.beginPath(); g.moveTo(m.from.x, m.from.y); g.lineTo(m.to.x, m.to.y); g.stroke(); break
+    case 'blur': case 'pixelate': paintObscured(g, m.kind, m.rect, s.strength, picture); break
+    case 'line': g.beginPath(); g.moveTo(m.from.x, m.from.y); g.lineTo(m.to.x, m.to.y); setDash(g, s); g.stroke(); break
     case 'arrow': {
-      const angle = Math.atan2(m.to.y - m.from.y, m.to.x - m.from.x)
-      const length = Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y)
-      const head = Math.min(Math.max(m.width * 4, 14), length)
-      const wing = (side: number): [number, number] =>
-        [m.to.x - head * Math.cos(angle + side * Math.PI / 6), m.to.y - head * Math.sin(angle + side * Math.PI / 6)]
-      // The shaft stops inside the head so its round end can't blunt the tip.
-      g.beginPath(); g.moveTo(m.from.x, m.from.y)
-      g.lineTo(m.to.x - head * 0.7 * Math.cos(angle), m.to.y - head * 0.7 * Math.sin(angle)); g.stroke()
-      g.beginPath(); g.moveTo(m.to.x, m.to.y); g.lineTo(...wing(1)); g.lineTo(...wing(-1)); g.closePath(); g.fill()
+      const angle = Math.atan2(m.to.y - m.from.y, m.to.x - m.from.x), cos = Math.cos(angle), sin = Math.sin(angle)
+      const length = Math.hypot(m.to.x - m.from.x, m.to.y - m.from.y), both = s.heads === 'both', open = s.heads === 'open'
+      const head = Math.min(Math.max(s.width * 4, 14), both ? length / 2 : length)
+      // The shaft stops inside a solid head so its round end can't blunt the tip.
+      const inset = open ? 0 : head * 0.7, tail = both ? inset : 0
+      g.save(); setDash(g, s)
+      g.beginPath(); g.moveTo(m.from.x + tail * cos, m.from.y + tail * sin); g.lineTo(m.to.x - inset * cos, m.to.y - inset * sin); g.stroke()
+      g.restore()
+      const drawHead = (x: number, y: number, a: number): void => {
+        const wing = (side: number): [number, number] => [x - head * Math.cos(a + side * Math.PI / 6), y - head * Math.sin(a + side * Math.PI / 6)]
+        g.beginPath(); g.moveTo(...wing(1)); g.lineTo(x, y); g.lineTo(...wing(-1))
+        if (open) g.stroke(); else { g.closePath(); g.fill() }
+      }
+      drawHead(m.to.x, m.to.y, angle)
+      if (both) drawHead(m.from.x, m.from.y, angle + Math.PI)
       break
     }
     case 'pen': case 'highlight':
-      if (m.kind === 'highlight') { g.globalAlpha = 0.4; g.lineWidth = highlightWidth(m.width) }
+      if (m.kind === 'highlight') { g.globalAlpha = 0.4; g.lineWidth = highlightWidth(s.width) } else setDash(g, s)
       g.beginPath()
       m.points.forEach((p, i) => i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))
       g.stroke()
       break
-    case 'text':
-      g.font = textFont(m.size); g.textBaseline = 'middle'
-      m.text.split('\n').forEach((line, i) => g.fillText(line, m.at.x, m.at.y + m.size * LINE_HEIGHT * (i + 0.5)))
+    case 'text': {
+      const b = bounds(m), radius = Math.min(s.textSize * 0.2, 12)
+      g.beginPath(); g.roundRect(b.x, b.y, b.width, b.height, radius)
+      if (s.textFill) { g.fillStyle = s.textFill; g.fill() }
+      if (s.textBorder) { g.strokeStyle = s.textBorder; g.lineWidth = Math.max(2, s.textSize / 14); g.stroke() }
+      g.fillStyle = s.colour; g.font = textFont(s); g.textBaseline = 'middle'
+      m.text.split('\n').forEach((line, i) => g.fillText(line, m.at.x, m.at.y + s.textSize * LINE_HEIGHT * (i + 0.5)))
       break
+    }
     case 'step': {
-      const r = stepRadius(m.width)
+      const r = stepRadius(s.width)
+      const n = stepNumber(marks, m.id) || marks.filter(x => x.kind === 'step').length + 1
+      const label = stepLabel(n, s.stepLabels)
       g.beginPath(); g.arc(m.at.x, m.at.y, r, 0, Math.PI * 2); g.fill()
-      g.fillStyle = readableOn(m.colour); g.font = `700 ${r * 1.15}px ${TEXT_FONT}`
+      g.fillStyle = readableOn(s.colour); g.font = `700 ${r * (label.length > 1 ? 0.95 : 1.15)}px ${FONT}`
       g.textAlign = 'center'; g.textBaseline = 'middle'
-      g.fillText(String(stepNumber(marks, m.id) || marks.filter(x => x.kind === 'step').length + 1), m.at.x, m.at.y + r * 0.06)
+      g.fillText(label, m.at.x, m.at.y + r * 0.06)
     }
   }
-  g.restore()
 }
 
-function drawObscured(g: Context, kind: 'blur' | 'pixelate', r: Rect, width: number, picture: Picture): void {
+function setDash(g: Context, s: Style): void {
+  const w = s.width
+  // Dots are zero-length dashes with round ends. Dashes get flat ends, or the ends would close the gaps.
+  if (s.dash === 'dot') { g.lineCap = 'round'; g.setLineDash([0, w * 2]) }
+  if (s.dash === 'dash') { g.lineCap = 'butt'; g.setLineDash([w * 3, w * 2]) }
+  if (s.dash === 'dashdot') { g.lineCap = 'butt'; g.setLineDash([w * 3, w * 1.5, w, w * 1.5]) }
+}
+
+function paintObscured(g: Context, kind: 'blur' | 'pixelate', r: Rect, strength: number, picture: Picture): void {
   if (r.width < 1 || r.height < 1) return
   g.beginPath(); g.rect(r.x, r.y, r.width, r.height); g.clip()
   if (kind === 'blur') {
     // Drawn from a little outside the box, or its edges would fade into the sharp picture.
-    const radius = 4 + width * 2, pad = radius * 3
+    const radius = strength * 2, pad = radius * 3
     const x = Math.max(0, r.x - pad), y = Math.max(0, r.y - pad)
     const w = Math.min(picture.width, r.x + r.width + pad) - x, h = Math.min(picture.height, r.y + r.height + pad) - y
     if (w <= 0 || h <= 0) return
@@ -72,19 +124,13 @@ function drawObscured(g: Context, kind: 'blur' | 'pixelate', r: Rect, width: num
     g.drawImage(picture, x, y, w, h, x, y, w, h)
     return
   }
-  const block = 6 + width * 2
+  const block = 2 + strength * 2
   const cols = Math.max(1, Math.ceil(r.width / block)), rows = Math.max(1, Math.ceil(r.height / block))
-  const small = new OffscreenCanvas(cols, rows), s = small.getContext('2d')!
-  s.imageSmoothingQuality = 'high'
-  s.drawImage(picture, r.x, r.y, cols * block, rows * block, 0, 0, cols, rows)
+  const small = new OffscreenCanvas(cols, rows), c = small.getContext('2d')!
+  c.imageSmoothingQuality = 'high'
+  c.drawImage(picture, r.x, r.y, cols * block, rows * block, 0, 0, cols, rows)
   g.imageSmoothingEnabled = false
   g.drawImage(small, 0, 0, cols, rows, r.x, r.y, cols * block, rows * block)
-}
-
-/** Black or white, whichever reads better on the colour. */
-export function readableOn(hex: string): string {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]
-  return r * 0.299 + g * 0.587 + b * 0.114 > 0.6 ? '#000000' : '#ffffff'
 }
 
 /** The finished picture: the region with its marks, at the desktop's own pixels. */

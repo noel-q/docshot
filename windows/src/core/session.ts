@@ -2,11 +2,12 @@ import {
   type Point, type Rect, type RegionHandle,
   clip, contains, distance, handlePoints, moveWithin, rectFrom, resizeRect, snapAngle, squareCorner,
 } from './geometry.ts'
-import { type Mark, type MarkHandle, type MarkKind, bounds, markAt, markHandles, moved, resized, textSize } from './marks.ts'
+import { type Mark, type MarkHandle, type MarkKind, bounds, markAt, markHandles, moved, resized, type Size } from './marks.ts'
+import { DEFAULT_STYLE, type Style, clampOption, sizeOption, withStyle } from './style.ts'
 
-export type Tool = 'region' | 'select' | MarkKind
+export type Tool = 'region' | 'select' | 'eyedropper' | MarkKind
 /** `finish` lets the pressed shortcut decide what happens; the others were asked for by key or button. */
-export type Action = 'finish' | 'copy' | 'save' | 'edit'
+export type Action = 'finish' | 'copy' | 'save' | 'pin'
 export type Outcome = { kind: 'done'; action: Action; region: Rect } | { kind: 'cancelled' }
 
 export interface Mods { shift?: boolean; ctrl?: boolean; alt?: boolean }
@@ -18,11 +19,25 @@ export interface Setup {
   /** Leaves the region open to adjust and draw on, instead of finishing when the button is let go. */
   keepRegion: boolean
   pointer: Point
+  /** The style to start with, usually the last one used. */
+  style?: Style
+  /** Measures text as it will be drawn. */
+  measure: (text: string, style: Style) => Size
+  /** Marks from the capture before, for `bringBack`. */
+  previous?: readonly Mark[]
+}
+
+/** Everything drawn so far with its undo history, so a finished capture can be opened again. */
+export interface Snapshot {
+  marks: readonly Mark[]
+  undo: readonly (readonly Mark[])[]
+  redo: readonly (readonly Mark[])[]
+  region: Rect | null
 }
 
 export const TOOL_KEYS: Record<string, Tool> = {
   v: 'select', r: 'rectangle', o: 'ellipse', e: 'ellipse', a: 'arrow', l: 'line', f: 'pen', t: 'text',
-  n: 'step', h: 'highlight', x: 'redact', b: 'blur', p: 'pixelate',
+  n: 'step', h: 'highlight', x: 'redact', b: 'blur', p: 'pixelate', i: 'eyedropper',
 }
 
 /** A press that moves less than this is a click. */
@@ -49,28 +64,41 @@ export class CaptureSession {
   /** The mark being drawn. It joins `marks` when the button is let go. */
   draft: Mark | null = null
   selectedId: number | null = null
-  colour = '#e63333'
-  width = 4
+  style: Style
+  keepRegion: boolean
   pointer: Point
   /** Where text is being typed; the view shows a text field there. */
   typingAt: Point | null = null
+  /** The text being changed, when typing started on one that exists. */
+  typingOver: (Mark & { kind: 'text' }) | null = null
   outcome: Outcome | null = null
 
   private drag: Drag | null = null
   private undoStack: (readonly Mark[])[] = []
   private redoStack: (readonly Mark[])[] = []
   private nextId = 1
+  private beforeEyedropper: Tool = 'region'
+  private styleGroup: string | null = null
   readonly setup: Setup
 
   constructor(setup: Setup) {
     this.setup = setup
     this.pointer = setup.pointer
+    this.style = setup.style ?? DEFAULT_STYLE
+    this.keepRegion = setup.keepRegion
     this.updateHover()
   }
 
   get dragging(): boolean { return this.drag !== null }
   get drawingRegion(): boolean { return this.drag?.kind === 'newRegion' }
   get selected(): Mark | undefined { return this.marks.find(m => m.id === this.selectedId) }
+  /** The kind whose options to show: the selected mark's, otherwise the active tool's. */
+  get styledKind(): MarkKind | null {
+    const tool = this.tool === 'eyedropper' ? this.beforeEyedropper : this.tool
+    return this.selected?.kind ?? (tool === 'region' || tool === 'select' || tool === 'eyedropper' ? null : tool)
+  }
+  get shownStyle(): Style { return this.selected?.style ?? this.style }
+  get canBringBack(): boolean { return this.marks.length === 0 && !!this.setup.previous?.length }
   get activeMonitor(): Rect { return this.setup.monitors.find(m => contains(m, this.pointer)) ?? this.setup.desktop }
 
   // Pointer
@@ -80,8 +108,10 @@ export class CaptureSession {
     this.pointer = p
     if (this.tool === 'region') return this.pressRegion(p)
     if (this.tool === 'select') return this.pressSelect(p)
+    // The view reads the colour from the picture; there are no pixels here.
+    if (this.tool === 'eyedropper') return
     this.selectedId = null
-    const base = { id: this.nextId++, colour: this.colour, width: this.width }
+    const base = { id: this.nextId++, style: this.style }
     switch (this.tool) {
       case 'text': this.typingAt = p; return
       case 'step': this.commit([...this.marks, { ...base, kind: 'step', at: p }]); return
@@ -133,7 +163,7 @@ export class CaptureSession {
           this.region = this.windowAt(p)
         }
         this.hover = null
-        if (this.region && !this.setup.keepRegion && !mods.alt) this.finish('finish')
+        if (this.region && !this.keepRegion && !mods.alt) this.finish('finish')
         else this.updateHover()
         return
       case 'draw': {
@@ -177,7 +207,7 @@ export class CaptureSession {
         case 'y': this.redo(); return true
         case 'c': return this.finish('copy')
         case 's': return this.finish('save')
-        case 'e': return this.finish('edit')
+        case 'p': return this.finish('pin')
       }
       return false
     }
@@ -198,6 +228,8 @@ export class CaptureSession {
       case 'ArrowUp': return this.nudge(0, -step)
       case 'ArrowDown': return this.nudge(0, step)
     }
+    if (k === '[' || k === ']') return this.resizeStyle(k === ']' ? 1 : -1)
+    if (k === 'g') { this.bringBack(); return true }
     const tool = TOOL_KEYS[k]
     if (!tool) return false
     this.setTool(tool)
@@ -206,30 +238,87 @@ export class CaptureSession {
 
   setTool(tool: Tool): void {
     if (this.drag) this.abandonDrag()
+    if (tool === 'eyedropper') { if (this.tool !== 'eyedropper') this.beforeEyedropper = this.tool }
+    else if (tool !== 'select') this.selectedId = null
     this.tool = tool
-    if (tool !== 'select') this.selectedId = null
     this.updateHover()
   }
 
-  /** Sets the style for the next mark, and for the selected one. */
-  setStyle(style: { colour?: string; width?: number }): void {
-    this.colour = style.colour ?? this.colour
-    this.width = style.width ?? this.width
+  /**
+   * Sets the style for the next mark, and for the selected one. Changes that share a `group`, such as one drag of a
+   * slider, undo together.
+   */
+  setStyle(change: Partial<Style>, group: string | null = null): void {
+    this.style = withStyle(this.style, change)
     const m = this.selected
-    if (!m) return
-    const next = { ...m, colour: style.colour ?? m.colour, width: style.width ?? m.width }
-    if (next.colour === m.colour && next.width === m.width) return
+    if (!m || this.drag) return
+    const style = withStyle(m.style, change)
+    if (JSON.stringify(style) === JSON.stringify(m.style)) return
+    const next: Mark = m.kind === 'text' ? { ...m, style, box: this.setup.measure(m.text, style) } : { ...m, style }
+    if (group !== null && group === this.styleGroup) return this.replace(next)
     this.commit(this.marks.map(x => x.id === m.id ? next : x))
+    this.styleGroup = group
   }
 
-  /** Ends typing. `box` is the measured size of the text. */
-  finishText(text: string, box: { width: number; height: number }): void {
-    const at = this.typingAt
-    this.typingAt = null
-    if (!at || !text.trim()) return
-    this.commit([...this.marks, {
-      id: this.nextId++, kind: 'text', at, text, box, size: textSize(this.width), colour: this.colour, width: this.width,
-    }])
+  /** Ends typing. Clearing an existing text removes it. */
+  finishText(text: string): void {
+    const at = this.typingAt, id = this.typingOver?.id
+    // Its style may have changed while typing, so take the mark as it is now.
+    const now = this.marks.find(m => m.id === id), over = now?.kind === 'text' ? now : null
+    this.typingAt = this.typingOver = null
+    if (!at) return
+    const empty = !text.trim()
+    if (over) {
+      if (empty) this.remove(over.id)
+      else if (text !== over.text) {
+        this.commit(this.marks.map(m => m.id === over.id ? { ...over, text, box: this.setup.measure(text, over.style) } : m))
+      }
+    } else if (!empty) {
+      this.commit([...this.marks, { id: this.nextId++, kind: 'text', at, text, style: this.style, box: this.setup.measure(text, this.style) }])
+    }
+  }
+
+  private resizeStyle(direction: 1 | -1): boolean {
+    const option = this.styledKind && sizeOption(this.styledKind)
+    if (!option) return false
+    const now = this.shownStyle[option]
+    this.setStyle({ [option]: clampOption(option, now + direction * (option === 'textSize' ? 2 : 1)) })
+    return true
+  }
+
+  /** Opens a text again, as double-clicking it does. */
+  editText(p: Point): boolean {
+    const m = markAt(this.marks, p, GRAB)
+    if (this.tool !== 'select' || m?.kind !== 'text') return false
+    this.drag = null
+    this.selectedId = m.id
+    this.typingAt = m.at
+    this.typingOver = m
+    return true
+  }
+
+  /** Ends the eyedropper and goes back to the tool before it. */
+  leaveEyedropper(): void {
+    if (this.tool === 'eyedropper') { this.tool = this.beforeEyedropper; this.updateHover() }
+  }
+
+  /** Puts the last capture's marks on this one, as one step that can be undone. */
+  bringBack(): void {
+    if (this.canBringBack) this.commit(this.setup.previous!.map(m => ({ ...m, id: this.nextId++ })))
+  }
+
+  snapshot(): Snapshot {
+    return { marks: this.marks, undo: [...this.undoStack], redo: [...this.redoStack], region: this.region }
+  }
+
+  /** Carries on from a finished capture. `edit` keeps its region; `reselect` asks for a new one. */
+  resume(from: Snapshot, mode: 'edit' | 'reselect'): void {
+    this.marks = from.marks
+    this.undoStack = [...from.undo]
+    this.redoStack = [...from.redo]
+    this.nextId = 1 + [from.marks, ...from.undo, ...from.redo].flat().reduce((top, m) => Math.max(top, m.id), 0)
+    this.region = mode === 'edit' ? from.region : null
+    this.setTool(mode === 'edit' ? 'select' : 'region')
   }
 
   undo(): void { this.step(this.undoStack, this.redoStack) }
@@ -321,6 +410,7 @@ export class CaptureSession {
 
   private escape(): void {
     if (this.drag) this.abandonDrag()
+    else if (this.tool === 'eyedropper') this.leaveEyedropper()
     else if (this.selectedId !== null) this.selectedId = null
     else if (this.region) this.clearRegion()
     else this.cancel()
@@ -352,6 +442,7 @@ export class CaptureSession {
   private replace(m: Mark): void { this.marks = this.marks.map(x => x.id === m.id ? m : x) }
 
   private commit(marks: readonly Mark[]): void {
+    this.styleGroup = null
     this.undoStack.push(this.marks)
     this.redoStack = []
     this.marks = marks
@@ -360,6 +451,7 @@ export class CaptureSession {
   private step(from: (readonly Mark[])[], to: (readonly Mark[])[]): void {
     const marks = from.pop()
     if (!marks || this.drag) { if (marks) from.push(marks); return }
+    this.styleGroup = null
     to.push(this.marks)
     this.marks = marks
     if (!this.selected) this.selectedId = null

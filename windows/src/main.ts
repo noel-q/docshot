@@ -1,4 +1,4 @@
-import { CaptureScreen } from './capture-screen.ts'
+import { App } from './app.ts'
 import { demoHost } from './demo-host.ts'
 
-new CaptureScreen(demoHost())
+new App(demoHost())

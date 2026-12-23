@@ -1,27 +1,39 @@
 import type { Rect } from './core/geometry.ts'
 import type { Frame, Host } from './host.ts'
 
-/** Runs the capture screen in a plain browser against a made-up desktop: `npm run dev`. Add `?keep` to keep regions open. */
+/** Runs DocShot in a plain browser against a made-up desktop: `npm run dev`. */
 export function demoHost(): Host {
-  let start: (frame: Frame) => void = () => {}
-  const again = (): void => start(fakeFrame())
+  const desktop = document.createElement('div')
+  desktop.id = 'demo-desktop'
+  desktop.innerHTML = '<button type="button">Take a screenshot (F8)</button>'
+  document.body.prepend(desktop)
+  const show = (): void => {
+    desktop.querySelector('canvas')?.remove()
+    const { picture } = fakeFrame(), canvas = document.createElement('canvas')
+    canvas.width = picture.width; canvas.height = picture.height
+    canvas.style.width = `${innerWidth}px`
+    canvas.getContext('2d')!.drawImage(picture, 0, 0)
+    desktop.prepend(canvas)
+  }
+  show()
+  addEventListener('resize', show)
   return {
-    onCapture(begin) { start = begin; again() },
-    async finish(action, picture) {
-      const url = URL.createObjectURL(await picture.convertToBlob())
-      const card = document.createElement('div')
-      card.id = 'demo-result'
-      card.style.cssText = 'position:fixed;right:16px;bottom:16px;padding:12px;background:var(--surface);color:var(--ink);border-radius:14px;z-index:9'
-      card.innerHTML = `<p>${action}: ${picture.width} × ${picture.height}</p><img src="${url}" style="max-width:320px;max-height:220px;display:block">`
-      document.querySelector('#demo-result')?.remove()
-      document.body.append(card)
-      again()
+    onShortcut(press) {
+      desktop.querySelector('button')!.addEventListener('click', press)
+      addEventListener('keydown', e => { if (e.key === 'F8') { e.preventDefault(); press() } })
     },
-    cancel() { document.querySelector('#demo-result')?.remove(); again() },
+    capture: async () => fakeFrame(),
+    copy: png => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]),
+    async save(png, name) {
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(png); link.download = name; link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+      return true
+    },
   }
 }
 
-function fakeFrame(): Frame {
+function fakeFrame(): Frame & { picture: OffscreenCanvas } {
   const width = Math.round(innerWidth * devicePixelRatio), height = Math.round(innerHeight * devicePixelRatio)
   const picture = new OffscreenCanvas(width, height), g = picture.getContext('2d')!
   const sky = g.createLinearGradient(0, 0, width, height)
@@ -35,8 +47,5 @@ function fakeFrame(): Frame {
     g.fillStyle = '#222'; g.font = '14px "Segoe UI"'; g.fillText(title, r.x + 12, r.y + 21)
     for (let i = 0; i < 12; i++) g.fillText(`Line ${i + 1}: sample text for trying the tools`, r.x + 20, r.y + 64 + i * 26)
   }
-  return {
-    picture, monitors: [{ x: 0, y: 0, width, height }], windows: [front, back],
-    pointer: { x: width / 2, y: height / 2 }, keepRegion: new URLSearchParams(location.search).has('keep'),
-  }
+  return { picture, monitors: [{ x: 0, y: 0, width, height }], windows: [front, back], pointer: { x: width / 2, y: height / 2 } }
 }

@@ -140,7 +140,10 @@ In the Mac column, "Has" means already there and "Bring" means worth adding.
 | Preview fades on its own, time adjustable | ShareX | Must | Bring |
 | Drag the preview into another app | ShareX | Next | Bring |
 | Choose what each shortcut does afterwards | ShareX | Next | Later |
-| Pin to screen | ShareX | Next | Has (Float) |
+| Pin to screen | ShareX | Must | Has (Float) |
+| Recapture: choose the region again on the same frozen screen, with every mark still editable | New | Must | Bring |
+| Bring the last drawings onto a new capture | New | Must | Later |
+| Automatic copying can be turned off | ShareX | Must | Not needed: it only copies when asked |
 
 ### Marking up
 
@@ -151,9 +154,11 @@ In the Mac column, "Has" means already there and "Bring" means worth adding.
 | Line and freehand pen | Both | Must | Bring |
 | Blur and pixelate | ShareX | Must | Bring |
 | Numbered steps | ShareX | Must | Bring: ideal for documentation |
-| Filled shapes | ShareX | Next | Bring |
+| Any colour, and an eyedropper for the screen | ShareX | Must | Bring |
+| Line type, border, fill with opacity, corners, shadow, arrowheads | ShareX, Mac | Must | Bring |
+| Text bold, italic, fill and border colour | ShareX, Mac | Must | Bring what's missing |
 | Nudge with arrow keys, duplicate | ShareX | Next | Bring |
-| Remember the last tool, colour and size | ShareX | Next | Bring |
+| Remember the last colour and options | ShareX | Must | Bring |
 | Spotlight, magnified callout, speech balloon | ShareX | Later | Later |
 
 Solid redaction stays the default for hiding things, because blurred or pixelated text can sometimes be recovered.

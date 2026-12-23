@@ -1,20 +1,27 @@
 import { type Point, type Rect, handlePoints } from './core/geometry.ts'
-import { type Mark, bounds, markHandles, textSize } from './core/marks.ts'
-import { CaptureSession, type Mods } from './core/session.ts'
-import type { Frame, Host } from './host.ts'
-import { LINE_HEIGHT, drawMark, flatten, textFont } from './render.ts'
+import { rgbToHex } from './core/colour.ts'
+import { type Mark, bounds, markHandles, textPadding } from './core/marks.ts'
+import { type Action, CaptureSession, type Mods, type Snapshot } from './core/session.ts'
+import { $ } from './dom.ts'
+import type { Frame } from './host.ts'
+import { LINE_HEIGHT, drawMark, flatten, measureText, textFont } from './render.ts'
+import { type Settings, saveSettings } from './settings.ts'
 import { Toolbar } from './toolbar.ts'
 
-const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T
 const LENS_PIXELS = 15, LENS_SIZE = 150
+
+/** A finished capture, with all it takes to open it again. */
+export interface Capture { action: Action; image: OffscreenCanvas; frame: Frame; snapshot: Snapshot; region: Rect }
 
 /** Shows one session: the frozen picture, finished marks and live feedback each on their own layer. */
 export class CaptureScreen {
   private session: CaptureSession | null = null
   private frame: Frame | null = null
   private drawnMarks: readonly Mark[] | null = null
+  private drawnTyping: number | undefined
   private queued = false
-  private readonly host: Host
+  private readonly settings: Settings
+  private readonly ended: (capture: Capture | null, marks: readonly Mark[]) => void
   private readonly picture = $<HTMLCanvasElement>('picture')
   private readonly marks = $<HTMLCanvasElement>('marks')
   private readonly live = $<HTMLCanvasElement>('live')
@@ -26,24 +33,31 @@ export class CaptureScreen {
   private readonly toolbar: Toolbar
   private readonly accent = getComputedStyle(document.documentElement).getPropertyValue('--ember').trim()
 
-  constructor(host: Host) {
-    this.host = host
-    this.toolbar = new Toolbar($('toolbar'), () => this.session, () => this.changed())
+  /** `ended` gets null when the capture was cancelled, and always gets whatever had been drawn. */
+  constructor(settings: Settings, ended: (capture: Capture | null, marks: readonly Mark[]) => void) {
+    this.settings = settings
+    this.ended = ended
+    this.toolbar = new Toolbar($('toolbar'), () => this.session, () => this.changed(), settings, () => saveSettings(settings))
     const point = (e: MouseEvent): Point => ({ x: Math.floor(e.clientX * devicePixelRatio), y: Math.floor(e.clientY * devicePixelRatio) })
     const mods = (e: MouseEvent | KeyboardEvent): Mods => ({ shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey })
     const during = (act: (s: CaptureSession) => void) => { if (this.session) { act(this.session); this.changed() } }
 
     this.live.addEventListener('pointerdown', e => {
       if (this.session?.typingAt) { this.endTyping(); e.preventDefault(); return }
+      if (e.button === 0 && this.session?.tool === 'eyedropper') { this.toolbar.picked(this.colourAt(point(e))); return }
       if (e.button === 0) { this.live.setPointerCapture(e.pointerId); during(s => s.press(point(e))) }
       e.preventDefault()
     })
     this.live.addEventListener('pointermove', e => during(s => s.move(point(e), mods(e))))
     this.live.addEventListener('pointerup', e => { if (e.button === 0) during(s => s.release(point(e), mods(e))) })
+    this.live.addEventListener('dblclick', e => during(s => s.editText(point(e))))
     addEventListener('contextmenu', e => { e.preventDefault(); if (e.target === this.live) during(s => s.secondary(point(e))) })
     addEventListener('keydown', e => {
       const s = this.session
       if (!s) return
+      if (e.key === 'Escape' && this.toolbar.closePopover()) { e.preventDefault(); return }
+      // A field in the options owns its keys.
+      if (e.target instanceof HTMLInputElement) return
       if (s.typingAt) {
         // Enter ends the text and Shift+Enter starts a line. Esc keeps what was typed, as on the Mac.
         if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); this.endTyping() }
@@ -52,11 +66,13 @@ export class CaptureScreen {
       if (s.key(e.key, mods(e)) || e.key === 'Tab' || e.key === 'Alt') e.preventDefault()
       this.changed()
     })
-    this.typing.addEventListener('blur', () => { if (this.session?.typingAt) this.endTyping() })
-    host.onCapture(frame => this.start(frame))
+    // Changing the text's options doesn't end the typing.
+    this.typing.addEventListener('blur', e => { if (this.session?.typingAt && !this.toolbar.contains(e.relatedTarget)) this.endTyping() })
   }
 
-  private start(frame: Frame): void {
+  get active(): boolean { return this.session !== null }
+
+  open(frame: Frame, options: { previous?: readonly Mark[]; resume?: { from: Snapshot; mode: 'edit' | 'reselect' } } = {}): void {
     const { width, height } = frame.picture
     this.frame = frame
     this.drawnMarks = null
@@ -68,8 +84,12 @@ export class CaptureScreen {
     this.picture.getContext('2d', { alpha: false })!.drawImage(frame.picture, 0, 0)
     this.session = new CaptureSession({
       desktop: { x: 0, y: 0, width, height },
-      monitors: frame.monitors, windows: frame.windows, keepRegion: frame.keepRegion, pointer: frame.pointer,
+      monitors: frame.monitors, windows: frame.windows, pointer: frame.pointer,
+      keepRegion: this.settings.keepRegion, style: this.settings.style, measure: measureText,
+      ...(options.previous && { previous: options.previous }),
     })
+    if (options.resume) this.session.resume(options.resume.from, options.resume.mode)
+    document.body.classList.add('capturing')
     this.typing.hidden = true
     this.changed()
   }
@@ -77,10 +97,16 @@ export class CaptureScreen {
   private changed(): void {
     const outcome = this.session?.outcome
     if (outcome && this.session && this.frame) {
-      const { marks } = this.session, { picture } = this.frame
-      this.session = null
-      if (outcome.kind === 'cancelled') this.host.cancel()
-      else void this.host.finish(outcome.action, flatten(picture, marks, outcome.region))
+      const session = this.session, frame = this.frame
+      this.session = this.frame = null
+      this.settings.style = session.style
+      saveSettings(this.settings)
+      this.toolbar.closePopover()
+      document.body.classList.remove('capturing')
+      this.ended(outcome.kind === 'cancelled' ? null : {
+        action: outcome.action, frame, region: outcome.region, snapshot: session.snapshot(),
+        image: flatten(frame.picture, session.marks, outcome.region),
+      }, session.marks)
       return
     }
     if (this.session?.typingAt && this.typing.hidden) this.beginTyping(this.session)
@@ -92,11 +118,14 @@ export class CaptureScreen {
   private draw(): void {
     const s = this.session, frame = this.frame
     if (!s || !frame) return
-    if (this.drawnMarks !== s.marks) {
+    // A text being changed is hidden while the text field stands in for it.
+    const typingId = s.typingOver?.id
+    if (this.drawnMarks !== s.marks || this.drawnTyping !== typingId) {
       this.drawnMarks = s.marks
+      this.drawnTyping = typingId
       const g = this.marks.getContext('2d')!
       g.clearRect(0, 0, this.marks.width, this.marks.height)
-      for (const m of s.marks) drawMark(g, m, s.marks, frame.picture)
+      for (const m of s.marks) if (m.id !== typingId) drawMark(g, m, s.marks, frame.picture)
     }
     const g = this.live.getContext('2d')!
     const scale = devicePixelRatio
@@ -113,7 +142,8 @@ export class CaptureScreen {
     }
     if (s.draft) drawMark(g, s.draft, s.marks, frame.picture)
     if (s.tool === 'region' && s.region && !s.drawingRegion) this.drawHandles(g, Object.values(handlePoints(s.region)), scale)
-    if (s.selected) {
+    if (s.typingAt) this.styleTyping(s)
+    if (s.selected && !s.typingAt) {
       const m = s.selected, b = bounds(m)
       if (m.kind !== 'arrow' && m.kind !== 'line') {
         g.strokeStyle = this.accent; g.lineWidth = scale; g.setLineDash([4 * scale, 3 * scale])
@@ -150,7 +180,7 @@ export class CaptureScreen {
 
   /** The magnifier shows while a region is being picked, and gets out of the way otherwise. */
   private showLens(s: CaptureSession, frame: Frame, scale: number): void {
-    this.lens.hidden = s.tool !== 'region' || (!!s.region && !s.drawingRegion)
+    this.lens.hidden = s.tool !== 'eyedropper' && (s.tool !== 'region' || (!!s.region && !s.drawingRegion))
     if (this.lens.hidden) return
     const { x, y } = s.pointer, half = (LENS_PIXELS - 1) / 2, cell = LENS_SIZE / LENS_PIXELS
     const g = this.lensView.getContext('2d')!
@@ -159,9 +189,7 @@ export class CaptureScreen {
     g.drawImage(frame.picture, x - half, y - half, LENS_PIXELS, LENS_PIXELS, 0, 0, LENS_SIZE, LENS_SIZE)
     g.strokeStyle = this.accent; g.lineWidth = 2
     g.strokeRect(half * cell, half * cell, cell, cell)
-    const context = frame.picture.getContext('2d') as OffscreenCanvasRenderingContext2D
-    const hex = [...context.getImageData(x, y, 1, 1).data.slice(0, 3)].map(v => v.toString(16).padStart(2, '0')).join('')
-    this.lensText.textContent = `${x}, ${y}\n#${hex.toUpperCase()}`
+    this.lensText.textContent = `${x}, ${y}\n${this.colourAt(s.pointer).toUpperCase()}`
     // Flips to the other side of the pointer near an edge of the monitor.
     const m = s.activeMonitor, px = x / scale, py = y / scale, gap = 20, height = LENS_SIZE + 46
     const left = px + gap + LENS_SIZE > (m.x + m.width) / scale ? px - gap - LENS_SIZE : px + gap
@@ -169,26 +197,34 @@ export class CaptureScreen {
     this.lens.style.translate = `${left}px ${top}px`
   }
 
+  private colourAt(p: Point): string {
+    const g = this.frame!.picture.getContext('2d') as OffscreenCanvasRenderingContext2D
+    const [r, green, b] = g.getImageData(p.x, p.y, 1, 1).data
+    return rgbToHex(r!, green!, b!)
+  }
+
   private beginTyping(s: CaptureSession): void {
-    const size = textSize(s.width), scale = devicePixelRatio
-    Object.assign(this.typing.style, {
-      translate: `${s.typingAt!.x / scale}px ${s.typingAt!.y / scale}px`,
-      font: textFont(size / scale), lineHeight: String(LINE_HEIGHT), color: s.colour,
-    })
-    this.typing.value = ''
+    this.typing.value = s.typingOver?.text ?? ''
     this.typing.hidden = false
+    this.styleTyping(s)
     this.typing.focus()
+    this.typing.select()
+  }
+
+  /** Makes the text field look like the mark it will become. */
+  private styleTyping(s: CaptureSession): void {
+    const style = s.shownStyle, scale = devicePixelRatio, pad = textPadding(style), at = s.typingAt!
+    Object.assign(this.typing.style, {
+      translate: `${(at.x - pad) / scale}px ${(at.y - pad) / scale}px`, padding: `${pad / scale}px`,
+      font: textFont(style, style.textSize / scale), lineHeight: String(LINE_HEIGHT), color: style.colour,
+      background: style.textFill ?? 'transparent', borderRadius: `${Math.min(style.textSize * 0.2, 12) / scale}px`,
+      boxShadow: style.textBorder ? `0 0 0 ${Math.max(2, style.textSize / 14) / 2 / scale}px ${style.textBorder}` : 'none',
+    })
   }
 
   private endTyping(): void {
-    const s = this.session
-    if (!s?.typingAt) return
-    const text = this.typing.value.replace(/\s+$/, ''), size = textSize(s.width), lines = text.split('\n')
-    const g = this.marks.getContext('2d')!
-    g.save(); g.font = textFont(size)
-    const width = Math.ceil(Math.max(...lines.map(l => g.measureText(l).width)))
-    g.restore()
-    s.finishText(text, { width, height: Math.ceil(lines.length * size * LINE_HEIGHT) })
+    if (!this.session?.typingAt) return
+    this.session.finishText(this.typing.value.replace(/\s+$/, ''))
     this.typing.hidden = true
     this.changed()
   }

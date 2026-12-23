@@ -1,9 +1,11 @@
+import { COLOURS, colourPicker } from './colour-picker.ts'
 import type { Action, CaptureSession, Tool } from './core/session.ts'
+import { LIMITS, type NumberOption, OPTIONS, type Option, type Style } from './core/style.ts'
+import type { MarkKind } from './core/marks.ts'
+import { ICONS, Popover, button, element, icon, slider } from './dom.ts'
+import type { Settings } from './settings.ts'
 
-export const COLOURS = [
-  ['Red', '#e63333'], ['Green', '#33cc4d'], ['Blue', '#3380e6'], ['Yellow', '#f2cc1a'], ['Orange', '#f2801a'], ['White', '#ffffff'], ['Black', '#000000'],
-] as const
-export const WIDTHS = [2, 4, 7, 12] as const
+type ColourOption = 'colour' | 'fill' | 'textFill' | 'textBorder'
 
 const TOOLS: [Tool, string, string, string][] = [
   ['region', 'Region', 'Tab', '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>'],
@@ -19,77 +21,193 @@ const TOOLS: [Tool, string, string, string][] = [
   ['redact', 'Redact', 'X', '<rect x="3" y="6" width="14" height="8" fill="currentColor"/>'],
   ['blur', 'Blur (can sometimes be undone; use Redact to hide secrets)', 'B', '<path d="M10 3c3 4 5 6 5 9a5 5 0 01-10 0c0-3 2-5 5-9z"/>'],
   ['pixelate', 'Pixelate (can sometimes be undone; use Redact to hide secrets)', 'P', '<path d="M3 3h5v5H3zM12 3h5v5h-5zM8 8h4v4H8zM3 12h5v5H3zM12 12h5v5h-5z"/>'],
+  ['eyedropper', 'Pick a colour from the screen', 'I', ICONS.dropper],
 ]
 
+const line = (dash: string): string => `<path d="M2 10h16" stroke-width="2.4" ${dash}/>`
+const CHOICES: { [K in 'dash' | 'heads' | 'stepLabels']: [Style[K], string, string][] } = {
+  dash: [
+    ['solid', 'Solid line', icon(line(''))],
+    ['dash', 'Dashed line', icon(line('stroke-linecap="butt" stroke-dasharray="4.4 1.4"'))],
+    ['dot', 'Dotted line', icon(line('stroke-dasharray="0 4"'))],
+    ['dashdot', 'Dash and dot line', icon(line('stroke-linecap="butt" stroke-dasharray="6 2 2 2"'))],
+  ],
+  heads: [
+    ['end', 'Solid arrowhead', icon('<path d="M2 10h9"/><path d="M11 6l7 4-7 4z" fill="currentColor"/>')],
+    ['both', 'Arrowhead at both ends', icon('<path d="M7 10h6"/><path d="M13 6.5l5 3.5-5 3.5zM7 6.5L2 10l5 3.5z" fill="currentColor"/>')],
+    ['open', 'Open arrowhead', icon('<path d="M2 10h16M12 5l6 5-6 5"/>')],
+  ],
+  stepLabels: [['numbers', 'Numbers', '<b>1 2</b>'], ['letters', 'Letters', '<b>A B</b>']],
+}
+
+/** The tools, with the options for the tool or mark in use on a second row. */
 export class Toolbar {
-  readonly element: HTMLElement
-  private readonly buttons: { button: HTMLButtonElement; pressed?: () => boolean; enabled?: () => boolean }[] = []
-  private readonly doneGroup: HTMLElement[] = []
+  private readonly root: HTMLElement
   private readonly session: () => CaptureSession | null
   private readonly changed: () => void
+  private readonly popover = new Popover()
+  private readonly options = element('bar options')
+  private readonly doneGroup: HTMLElement[] = []
+  private readonly refresh: ((s: CaptureSession) => void)[] = []
+  private optionRefresh: ((style: Style) => void)[] = []
+  private shownKind: MarkKind | null = null
+  /** Which colour the eyedropper sets. */
+  private target: ColourOption = 'colour'
 
-  constructor(element: HTMLElement, session: () => CaptureSession | null, changed: () => void) {
-    this.element = element
+  constructor(root: HTMLElement, session: () => CaptureSession | null, changed: () => void, settings: Settings, saveSettings: () => void) {
+    this.root = root
     this.session = session
     this.changed = changed
-    for (const [tool, name, key, icon] of TOOLS) {
-      this.add(`${name} (${key})`, `<svg viewBox="0 0 20 20">${icon}</svg><kbd>${key}</kbd>`, s => s.setTool(tool), { pressed: s => s.tool === tool })
-      if (tool === 'region' || tool === 'select') this.gap()
+    const bar = element('bar')
+    this.options.hidden = true
+    root.append(bar, this.options)
+    const act = (title: string, html: string, press: (s: CaptureSession) => void, className = 'tool'): HTMLButtonElement => {
+      const b = button(title, html, () => this.act(press), className)
+      bar.append(b)
+      return b
     }
-    this.gap()
-    for (const [name, value] of COLOURS) {
-      this.add(name, '<i></i>', s => s.setStyle({ colour: value }), { pressed: s => s.colour === value, className: 'colour' }).style.setProperty('--swatch', value)
+    const gap = (): HTMLElement => { const g = element('gap'); bar.append(g); return g }
+
+    for (const [tool, name, key, paths] of TOOLS) {
+      const b = act(`${name} (${key})`, `${icon(paths)}<kbd>${key}</kbd>`, s => {
+        if (tool === 'eyedropper') this.target = 'colour'
+        s.setTool(tool)
+      })
+      this.refresh.push(s => b.setAttribute('aria-pressed', String(s.tool === tool)))
+      if (tool === 'select' || tool === 'pixelate') gap()
     }
-    this.gap()
-    for (const width of WIDTHS) {
-      const size = 3 + width
-      this.add(`${width} px`, `<i style="width:${size}px;height:${size}px"></i>`, s => s.setStyle({ width }), { pressed: s => s.width === width, className: 'width' })
+    gap()
+    const undo = act('Undo (Ctrl+Z)', icon(ICONS.undo), s => s.undo()), redo = act('Redo (Ctrl+Y)', icon(ICONS.redo), s => s.redo())
+    const back = act('Bring back the last drawings (G)', `${icon(ICONS.back)}<kbd>G</kbd>`, s => s.bringBack())
+    this.refresh.push(s => { undo.disabled = !s.canUndo; redo.disabled = !s.canRedo; back.hidden = !s.canBringBack })
+
+    const more = button('Settings', icon(ICONS.settings), b => this.popover.toggle(b, () => {
+      const check = (label: string, key: 'copyAutomatically' | 'keepRegion'): HTMLElement => {
+        const row = document.createElement('label'), box = document.createElement('input')
+        row.className = 'check'; box.type = 'checkbox'; box.checked = settings[key]; row.append(box, label)
+        box.addEventListener('change', () => {
+          settings[key] = box.checked
+          saveSettings()
+          if (key === 'keepRegion') this.act(s => { s.keepRegion = box.checked })
+          box.blur()
+        })
+        return row
+      }
+      return element('checks', check('Copy to the clipboard automatically', 'copyAutomatically'), check('Keep the region open after selecting it', 'keepRegion'))
+    }), 'tool')
+    bar.append(more)
+    act('Cancel this capture', icon(ICONS.close), s => s.cancel())
+
+    this.doneGroup.push(gap())
+    const done = (action: Action, name: string, key: string, className: string): void => {
+      this.doneGroup.push(act(`${name} (${key})`, `${name}<kbd>${key}</kbd>`, s => s.finish(action), className))
     }
-    this.gap()
-    this.add('Undo (Ctrl+Z)', '<svg viewBox="0 0 20 20"><path d="M7 4L3 8l4 4M3 8h9a5 5 0 010 10H9"/></svg>', s => s.undo(), { enabled: s => s.canUndo })
-    this.add('Redo (Ctrl+Y)', '<svg viewBox="0 0 20 20"><path d="M13 4l4 4-4 4M17 8H8a5 5 0 000 10h3"/></svg>', s => s.redo(), { enabled: s => s.canRedo })
-    this.doneGroup.push(this.gap())
-    const done = (action: Action, name: string, key: string, className = 'primary'): void => {
-      this.doneGroup.push(this.add(`${name} (${key})`, `${name}<kbd>${key}</kbd>`, s => s.finish(action), { className }))
-    }
-    done('copy', 'Copy', 'Ctrl+C'); done('save', 'Save', 'Ctrl+S')
+    done('pin', 'Pin', 'Ctrl+P', 'done'); done('save', 'Save', 'Ctrl+S', 'done'); done('copy', 'Copy', 'Ctrl+C', 'done primary')
   }
 
-  private add(title: string, html: string, press: (s: CaptureSession) => void,
-    options: { pressed?: (s: CaptureSession) => boolean; enabled?: (s: CaptureSession) => boolean; className?: string } = {}): HTMLButtonElement {
-    const button = document.createElement('button')
-    button.type = 'button'; button.title = title; button.innerHTML = html; button.tabIndex = -1
-    button.setAttribute('aria-label', title)
-    if (options.className) button.className = options.className
-    // Keeps the keyboard with the capture screen, so tool keys still work after a click.
-    button.addEventListener('mousedown', e => e.preventDefault())
-    button.addEventListener('click', () => { const s = this.session(); if (s) { press(s); this.changed() } })
-    const ask = (test?: (s: CaptureSession) => boolean) => test && (() => { const s = this.session(); return !!s && test(s) })
-    const pressed = ask(options.pressed), enabled = ask(options.enabled)
-    this.buttons.push({ button, ...(pressed && { pressed }), ...(enabled && { enabled }) })
-    this.element.append(button)
-    return button
+  contains(node: EventTarget | null): boolean {
+    return node instanceof Element && !!node.closest('#toolbar, .popover')
   }
 
-  private gap(): HTMLElement {
-    const gap = document.createElement('div')
-    gap.className = 'gap'
-    this.element.append(gap)
-    return gap
+  /** True when there was a panel to close. */
+  closePopover(): boolean {
+    const open = this.popover.open
+    this.popover.close()
+    return open
   }
 
-  /** Top centre of the active monitor, or beside an open region with Copy and Save added. */
+  /** The eyedropper found a colour. */
+  picked(colour: string): void {
+    this.act(s => { s.setStyle({ [this.target]: colour }); s.leaveEyedropper() })
+    this.target = 'colour'
+  }
+
+  private act(press: (s: CaptureSession) => void): void {
+    const s = this.session()
+    if (s) { press(s); this.changed() }
+  }
+
+  private set(change: Partial<Style>, group: string | null = null): void { this.act(s => s.setStyle(change, group)) }
+
+  private buildOptions(kind: MarkKind | null): void {
+    this.popover.close()
+    this.optionRefresh = []
+    this.options.replaceChildren()
+    for (const option of kind ? OPTIONS[kind] : []) {
+      if (this.options.childElementCount) this.options.append(element('gap'))
+      this.options.append(...this.control(option, kind!))
+    }
+    this.options.hidden = !this.options.childElementCount
+  }
+
+  private control(option: Option, kind: MarkKind): HTMLElement[] {
+    switch (option) {
+      case 'colour': return [...COLOURS.map(([name, value]) => {
+        const b = button(name, '<i></i>', () => this.set({ colour: value }), 'colour')
+        b.style.setProperty('--swatch', value)
+        this.optionRefresh.push(s => b.setAttribute('aria-pressed', String(s.colour === value)))
+        return b
+      }), this.colourButton('colour', 'Any colour', '')]
+      case 'fill': return [this.colourButton('fill', 'Fill', 'Fill')]
+      case 'textFill': return [this.colourButton('textFill', 'Fill behind the text', 'Fill')]
+      case 'textBorder': return [this.colourButton('textBorder', 'Border round the text', 'Border')]
+      case 'border': return [this.toggle('border', 'Border', 'Border')]
+      case 'shadow': return [this.toggle('shadow', 'Shadow', 'Shadow')]
+      case 'textStyle': return [this.toggle('bold', 'Bold', '<b>B</b>'), this.toggle('italic', 'Italic', '<em>I</em>')]
+      case 'dash': case 'heads': case 'stepLabels': return CHOICES[option].map(([value, title, html]) => {
+        const b = button(title, html, () => this.set({ [option]: value }), 'choice')
+        this.optionRefresh.push(s => b.setAttribute('aria-pressed', String(s[option] === value)))
+        return b
+      })
+      case 'width': return [this.number('width', kind === 'step' ? 'Size' : 'Thickness', '[ and ]')]
+      case 'corner': return [this.number('corner', 'Corners')]
+      case 'textSize': return [this.number('textSize', 'Size', '[ and ]')]
+      case 'strength': return [this.number('strength', 'Strength', '[ and ]')]
+    }
+  }
+
+  private number(option: NumberOption, label: string, keys = ''): HTMLElement {
+    const s = slider(label, LIMITS[option], 1, String, (v, group) => this.set({ [option]: v }, group))
+    if (keys) s.element.title = `${label} (${keys})`
+    this.optionRefresh.push(style => s.show(style[option]))
+    return s.element
+  }
+
+  private toggle(option: 'border' | 'shadow' | 'bold' | 'italic', title: string, html: string): HTMLElement {
+    const b = button(title, html, () => this.act(s => s.setStyle({ [option]: !s.shownStyle[option] })), 'choice')
+    this.optionRefresh.push(s => b.setAttribute('aria-pressed', String(s[option])))
+    return b
+  }
+
+  private colourButton(option: ColourOption, title: string, label: string): HTMLElement {
+    const b = button(title, `<i></i>${label}`, anchor => this.popover.toggle(anchor, () => {
+      const style = this.session()!.shownStyle
+      return colourPicker({
+        value: style[option], allowNone: option !== 'colour',
+        change: (value, group) => { if (value || option !== 'colour') this.set({ [option]: value }, group) },
+        pick: () => { this.target = option; this.popover.close(); this.act(s => s.setTool('eyedropper')) },
+        ...(option === 'fill' && { opacity: { value: style.fillOpacity, change: (v: number, g: string) => this.set({ fillOpacity: v }, g) } }),
+      })
+    }), `colour ${label ? 'named' : 'any'}`)
+    this.optionRefresh.push(s => {
+      b.style.setProperty('--swatch', s[option] ?? 'transparent')
+      b.classList.toggle('none', s[option] === null)
+    })
+    return b
+  }
+
+  /** Top centre of the active monitor, or beside an open region with its finishing buttons added. */
   update(s: CaptureSession, scale: number): void {
-    for (const b of this.buttons) {
-      if (b.pressed) b.button.setAttribute('aria-pressed', String(b.pressed()))
-      if (b.enabled) b.button.disabled = !b.enabled()
-    }
+    for (const r of this.refresh) r(s)
+    const kind = s.styledKind
+    if (kind !== this.shownKind) { this.shownKind = kind; this.buildOptions(kind) }
+    for (const r of this.optionRefresh) r(s.shownStyle)
     const open = !!s.region && !s.drawingRegion
     for (const e of this.doneGroup) e.hidden = !open
-    this.element.classList.toggle('away', s.dragging)
-    // Moving it mid-drag would slide it under the pointer.
-    if (s.dragging) return
-    const { offsetWidth: w, offsetHeight: h } = this.element
+    this.root.classList.toggle('away', s.dragging)
+    // Moving it mid-drag would slide it under the pointer, and an open panel would come away from its button.
+    if (s.dragging || this.popover.open) return
+    const { offsetWidth: w, offsetHeight: h } = this.root
     const region = open ? s.region! : null
     const near = region ? { x: region.x + region.width / 2, y: region.y + region.height / 2 } : null
     const m = (near && s.setup.monitors.find(r => near.x >= r.x && near.x < r.x + r.width && near.y >= r.y && near.y < r.y + r.height)) || s.activeMonitor
@@ -101,6 +219,6 @@ export class Toolbar {
       top = below + h <= screen.bottom ? below : above >= screen.top ? above : screen.bottom - h - 12
     }
     left = Math.max(screen.left + 8, Math.min(left, screen.right - w - 8))
-    this.element.style.translate = `${Math.round(left)}px ${Math.round(top)}px`
+    this.root.style.translate = `${Math.round(left)}px ${Math.round(top)}px`
   }
 }

@@ -24,7 +24,11 @@ DocShot lives in the system tray. Click its icon for a screenshot, or right-clic
 
 If ShareX or Snipping Tool already has PrtScn, DocShot leaves it alone. Close that app or change its shortcut, then tick
 **Use PrtScn** in the tray menu. Finishing a capture copies it to the clipboard; the settings on the card and the toolbar
-turn that off. Nothing leaves the PC.
+turn that off.
+
+DocShot itself makes no network calls. WebView2, the Microsoft engine that draws its windows, opens an encrypted connection
+to Microsoft shortly after DocShot starts. What it sends hasn't been seen; Microsoft documents
+[the diagnostic data it collects](https://learn.microsoft.com/microsoft-edge/webview2/concepts/data-privacy).
 
 `docshot.exe --capture` asks a running DocShot for a screenshot. `--capture=edit` and `--capture=monitor` match the keys
 above.
@@ -54,5 +58,9 @@ only writes it when its output goes to a file.
 
 - Not tried: monitors at different scaling, HDR, and protected video, which Windows shows as black.
 - The pointer isn't included in captures.
+- With Windows clipboard history on, a screenshot copied before it was redacted can stay under Win+V. Redact before finishing,
+  or delete the old copy there.
+- No automated test covers how marks are drawn, including that blur and pixelate never show what a redaction under them hides.
+  That was checked by hand in a browser and in the app.
 - Edit reopens the capture screen. A separate editor window comes later.
 - It uses about 180 MB when started and about 420 MB after a few captures. That needs bringing down.

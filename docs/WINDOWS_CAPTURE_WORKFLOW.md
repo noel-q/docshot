@@ -3,6 +3,8 @@
 **For:** the two of us deciding what DocShot for Windows should feel like, and what comes back to the Mac.
 **Status:** agreed, 23 December 2026. The overlay test has passed. Steps 1 to 3 of section 6 are built on
 `windows/capture-workflow`; see [the Windows README](../windows/README.md) for how to run it and what is missing.
+A Mac version is written on a branch of its own but has never been built. Its `docs/MAC_CAPTURE_WORKFLOW.md` lists what it
+covers. The Mac columns and section 3 below describe `main` before that branch.
 **Reads with:** `docs/WINDOWS_TAURI_PLAN.md` ([PR 19](https://github.com/noel-q/docshot/pull/19)). That plan covers
 frameworks, recording, clipboard and release. This one covers what it leaves open: the moment between
 pressing the key and having the screenshot. Section 5 lists where the two disagree.
@@ -234,7 +236,8 @@ ShareX is GPL v3 and DocShot has no licence file. Copy behaviour, never code or 
 
 Steps 2 to 4 each end with a build we both use.
 
-**On the Mac, in this order.** Each is its own issue and pull request:
+**On the Mac.** This was the suggested order, each as its own issue and pull request. All five are now written together on
+the Mac branch, which needs a first build on a Mac before any of it is reviewed:
 
 1. Skip the discard prompt when Captures is keeping the screenshot. Small.
 2. A "capture and copy" shortcut. Small.
@@ -243,8 +246,7 @@ Steps 2 to 4 each end with a build we both use.
 5. Tools on the capture screen. Large; wait until Windows has proved the design. R refreshes the colours there today, so
    that key would have to move.
 
-Mac 1.2 is already in progress in the same code, so check with the maintainer before starting any of these.
-Building and testing them also needs a Mac.
+Mac 1.2 is already in progress in the same code, so check with the maintainer how the two fit together.
 
 ## 7. Decisions needed
 

@@ -98,7 +98,7 @@ public enum MarkRenderer {
         if case .blur = mark.type {
             patch = blurred(area, strength: mark.extras.strength, redactions: redactions, picture: picture)
         } else {
-            patch = pixelated(area, strength: mark.extras.strength, redactions: redactions, picture: picture)
+            patch = pixelated(area, block: 2 * mark.extras.scale + mark.extras.strength * 2, redactions: redactions, picture: picture)
         }
         guard let patch else { return }
 
@@ -124,12 +124,13 @@ public enum MarkRenderer {
     }
 
     private static func pixelated(
-        _ area: CGRect, strength: CGFloat, redactions: [AnnotationItem], picture: MarkPicture
+        _ area: CGRect, block: CGFloat, redactions: [AnnotationItem], picture: MarkPicture
     ) -> (image: CGImage, frame: CGRect)? {
-        let block = 2 + strength * 2
-        let columns = max(1, Int((area.width / block).rounded(.up)))
-        let rows = max(1, Int((area.height / block).rounded(.up)))
-        let frame = CGRect(x: area.minX, y: area.minY, width: CGFloat(columns) * block, height: CGFloat(rows) * block)
+        // Blocks are divided into the frame, never past the picture's edge: there they would be
+        // part clear and let the sharp picture show through.
+        guard let frame = whole(area, in: picture) else { return nil }
+        let columns = max(1, Int((frame.width / block).rounded(.up)))
+        let rows = max(1, Int((frame.height / block).rounded(.up)))
         guard let sharp = redactedPicture(in: frame, redactions: redactions, picture: picture),
               let context = bitmap(for: frame, width: columns, height: rows) else { return nil }
         context.interpolationQuality = .high
@@ -196,7 +197,8 @@ public enum MarkRenderer {
         guard let layer = bitmap(for: frame, width: Int(frame.width), height: Int(frame.height)) else {
             return paint(mark, number: number, in: context)
         }
-        layer.setShadow(offset: CGSize(width: 2, height: -3), blur: 8, color: CGColor(gray: 0, alpha: 0.55))
+        let scale = mark.extras.scale
+        layer.setShadow(offset: CGSize(width: 2 * scale, height: -3 * scale), blur: 8 * scale, color: CGColor(gray: 0, alpha: 0.55))
         layer.beginTransparencyLayer(auxiliaryInfo: nil)
         paint(mark, number: number, in: layer)
         layer.endTransparencyLayer()
@@ -292,7 +294,7 @@ public enum MarkRenderer {
         let angle = atan2(end.y - start.y, end.x - start.x)
         let length = hypot(end.x - start.x, end.y - start.y)
         let isDouble = mark.extras.heads == .both, isOpen = mark.extras.heads == .open
-        let head = min(max(mark.strokeWidth * 4, 14), isDouble ? length / 2 : length)
+        let head = min(max(mark.strokeWidth * 4, 14 * mark.extras.scale), isDouble ? length / 2 : length)
         // The shaft stops inside a solid head, so its round end can't blunt the tip.
         let inset = isOpen ? 0 : head * 0.7
         let tail = isDouble ? inset : 0

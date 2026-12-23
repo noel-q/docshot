@@ -54,6 +54,8 @@ final class CaptureScreenModel: ObservableObject {
     var ended: (CaptureSession.Outcome) -> Void = { _ in }
     /// Takes the picture again.
     var retake: () -> Void = {}
+    /// What has been typed so far, from whichever display has the text field.
+    var typedText: () -> String? = { nil }
 
     init(session: CaptureSession, frozen: FrozenDesktop, windows: [WindowInfo]) {
         self.session = session
@@ -88,6 +90,22 @@ final class CaptureScreenModel: ObservableObject {
         guard !hasEnded else { return }
         change(&session)
         refresh()
+    }
+
+    /// Ends typing and keeps the text. Everything but the text's own options does this first,
+    /// so words still being typed are never missing from the screenshot.
+    func endTyping() {
+        guard session.typingAt != nil else { return }
+        let text = typedText()
+        perform { session in
+            if let text { session.finishText(text) } else { session.abandonTyping() }
+        }
+    }
+
+    /// For buttons that move on from the text being typed.
+    func act(_ change: (inout CaptureSession) -> Void) {
+        endTyping()
+        perform(change)
     }
 
     // MARK: Pointer and keys
@@ -134,6 +152,10 @@ final class CaptureScreenModel: ObservableObject {
         let flags = event.modifierFlags
         if event.keyCode == 53, openPicker != nil {
             openPicker = nil
+            return true
+        }
+        if event.keyCode == 53, session.typingAt != nil {
+            endTyping()
             return true
         }
         if event.keyCode == 49, session.isDragging {

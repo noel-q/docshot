@@ -64,12 +64,15 @@ public struct MarkExtras: Codable, Equatable, Sendable {
     public var stepLabels: StepLabels = .numbers
     /// How strongly blur and pixelate hide what is under them.
     public var strength: CGFloat = 6
+    /// Not an option: under 1 when the mark was made smaller for a less sharp display. The fixed
+    /// sizes, such as the smallest arrowhead, shrink with it.
+    public var scale: CGFloat = 1
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case dash, hasFill, fill, fillOpacity, cornerRadius, shadow, heads, bold, italic
-        case textBorderColour, stepLabels, strength
+        case textBorderColour, stepLabels, strength, scale
     }
 
     /// Anything missing or damaged takes its default, one option at a time.
@@ -90,7 +93,8 @@ public struct MarkExtras: Codable, Equatable, Sendable {
         italic = read(.italic, italic)
         textBorderColour = (try? container.decodeIfPresent(CodableColor.self, forKey: .textBorderColour)) ?? nil
         stepLabels = read(.stepLabels, stepLabels)
-        strength = MarkLimit.strength.clamped(read(.strength, strength))
+        strength = min(max(read(.strength, strength), 0.5), 40)
+        scale = min(max(read(.scale, scale), 0.1), 10)
     }
 }
 

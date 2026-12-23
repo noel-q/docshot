@@ -49,7 +49,7 @@ struct MarkRenderingTests {
     @Test("Blur and pixelate mix what is under them and leave the rest sharp")
     func obscured() throws {
         for type in [AnnotationType.blur(rect: CGRect(x: 60, y: 50, width: 80, height: 60)),
-                     .pixelate(rect: CGRect(x: 61, y: 50, width: 80, height: 60))] {
+                     .pixelate(rect: CGRect(x: 66, y: 50, width: 80, height: 60))] {
             var extras = MarkExtras()
             extras.strength = 10
             let image = try export([AnnotationItem(type: type, extras: extras)])

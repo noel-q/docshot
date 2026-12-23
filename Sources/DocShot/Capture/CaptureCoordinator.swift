@@ -103,6 +103,7 @@ public final class CaptureCoordinator: ObservableObject {
     func recapture(_ card: PreviewCard) -> Bool {
         guard let source = card.capture.source, let primaryHeight = DisplayGeometry.primaryScreenHeight(),
               state == .idle || state == .cancelled || state == .editing,
+              !RecordingCoordinator.shared.state.isActive,
               source.frozen.displays == DisplaySnapshotService.descriptorsForConnectedScreens() else { return false }
         alwaysCopies = false
         recordFocusReturnApp()
@@ -246,6 +247,7 @@ public final class CaptureCoordinator: ObservableObject {
         let model = CaptureScreenModel(session: session, frozen: frozen, windows: eligibleWindows)
         model.redraw = { [weak self] in self?.overlayViews.forEach { $0.refresh() } }
         model.ended = { [weak self] outcome in self?.screenEnded(outcome) }
+        model.typedText = { [weak self] in self?.overlayViews.compactMap { $0.typedText }.first }
         model.retake = { [weak self] in self?.refreshSnapshots() }
         screen = model
     }
@@ -296,6 +298,7 @@ public final class CaptureCoordinator: ObservableObject {
     /// so the refreshed snapshot cannot contain them.
     private func refreshSnapshots() {
         guard state == .selecting, !overlayWindows.isEmpty, !isRefreshingSnapshots else { return }
+        screen?.endTyping()
 
         isRefreshingSnapshots = true
         let generation = selectionGeneration
@@ -366,6 +369,7 @@ public final class CaptureCoordinator: ObservableObject {
             needsRefreshAgain = true
             return
         }
+        screen?.endTyping()
         isRefreshingSnapshots = true
         let generation = selectionGeneration
 

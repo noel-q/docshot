@@ -142,7 +142,8 @@ struct CaptureSessionRegionTests {
           arguments: [("c", CaptureFinish.copy), ("s", .save), ("f", .float), ("e", .edit)])
     func finishingKeys(letter: String, expected: CaptureFinish) {
         var s = start()
-        #expect(!s.key(.character(Character(letter)), modifiers: .command))
+        let answer1 = s.key(.character(Character(letter)), modifiers: .command)
+        #expect(!answer1)
         s.drag(at(0, 0), at(50, 50), .option)
         s.type(Character(letter), .command)
         #expect(s.finishedAs == expected)
@@ -256,7 +257,8 @@ struct CaptureSessionMarkTests {
         var s = start()
         s.type("t")
         s.press(at: at(50, 50))
-        #expect(!s.key(.character("r")))
+        let answer2 = s.key(.character("r"))
+        #expect(!answer2)
         s.finishText("  ")
         #expect(s.marks.isEmpty)
         s.press(at: at(50, 50))
@@ -271,14 +273,29 @@ struct CaptureSessionMarkTests {
         s.press(at: at(50, 50))
         s.finishText("Hi")
         s.key(.escape)
-        #expect(!s.editText(at: at(55, 55)))
+        let answer3 = s.editText(at: at(55, 55))
+        #expect(!answer3)
         s.type("v")
-        #expect(s.editText(at: at(55, 55)))
+        let answer4 = s.editText(at: at(55, 55))
+        #expect(answer4)
         s.finishText("Hello")
         guard case .text(_, "Hello", _) = s.marks[0].type else { Issue.record("Expected Hello"); return }
         s.editText(at: at(55, 55))
         s.finishText("")
         #expect(s.marks.isEmpty)
+    }
+
+    @Test("Typing that nothing holds can be let go of, and the text stays as it was")
+    func abandonedTyping() {
+        var s = start()
+        s.type("t")
+        s.press(at: at(50, 50))
+        s.finishText("Hi")
+        s.type("v")
+        s.editText(at: at(55, 55))
+        s.abandonTyping()
+        #expect(s.typingAt == nil)
+        guard case .text(_, "Hi", _) = s.marks[0].type else { Issue.record("Expected Hi"); return }
     }
 
     @Test("Text is measured again when its size changes")
@@ -298,7 +315,8 @@ struct CaptureSessionMarkTests {
     func textSizeSteps() {
         var s = start()
         s.type("r")
-        #expect(!s.key(.character(">"), modifiers: [.command, .shift]))
+        let answer5 = s.key(.character(">"), modifiers: [.command, .shift])
+        #expect(!answer5)
         s.type("t")
         s.press(at: at(50, 50))
         s.finishText("Hi")
@@ -370,7 +388,8 @@ struct CaptureSessionStyleTests {
     @Test("[ and ] change the size that fits the tool, within limits")
     func sizeKeys() {
         var s = start()
-        #expect(!s.key(.character("]")))
+        let answer6 = s.key(.character("]"))
+        #expect(!answer6)
         s.type("a")
         s.type("]")
         #expect(s.style.width == 5)

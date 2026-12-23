@@ -94,14 +94,19 @@ final class CaptureOverlayView: NSView, NSTextViewDelegate {
 
     // MARK: Typing
 
-    var isTyping: Bool { typingField != nil }
+    var typedText: String? { typingField?.string }
 
     /// Shows a text field where the session is typing, looking like the mark it will become. It
     /// stays level even over text that is turned.
     private func updateTyping() {
         let session = model.session
         let area = model.frozen.rect(fromGlobal: displayFrame), scale = model.frozen.scale
-        guard let place = session.typingAt, area.contains(place) else {
+        // Text dragged partly off the desktop is typed over at its edge.
+        let desktop = session.setup.desktop
+        let typingAt = session.typingAt.map {
+            CGPoint(x: min(max($0.x, desktop.minX), desktop.maxX - 1), y: min(max($0.y, desktop.minY), desktop.maxY - 1))
+        }
+        guard let place = typingAt, area.contains(place) else {
             if typingField != nil { removeTypingField() }
             return
         }
@@ -174,11 +179,6 @@ final class CaptureOverlayView: NSView, NSTextViewDelegate {
         ))
     }
 
-    func endTyping() {
-        guard let text = typingField?.string else { return }
-        model.perform { $0.finishText(text) }
-    }
-
     func textDidChange(_ notification: Notification) { fitTypingField() }
 
     /// Return ends the text and Shift+Return starts a line. Escape keeps what was typed too.
@@ -188,11 +188,11 @@ final class CaptureOverlayView: NSView, NSTextViewDelegate {
             if NSApp.currentEvent?.modifierFlags.contains(.shift) == true {
                 textView.insertNewlineIgnoringFieldEditor(nil)
             } else {
-                endTyping()
+                model.endTyping()
             }
             return true
         case #selector(NSResponder.cancelOperation(_:)):
-            endTyping()
+            model.endTyping()
             return true
         default:
             return false
@@ -393,9 +393,9 @@ private final class CaptureCanvasView: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let owner else { return }
-        if owner.isTyping {
-            // A press beside the text ends the typing and keeps the text.
-            owner.endTyping()
+        if model.session.typingAt != nil {
+            // A press beside the text, on any display, ends the typing and keeps the text.
+            model.endTyping()
             return
         }
         window?.makeKey()
@@ -418,7 +418,8 @@ private final class CaptureCanvasView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
-        guard let owner, !owner.isTyping else { return }
+        guard let owner else { return }
+        model.endTyping()
         model.secondaryPressed(atGlobal: owner.globalPoint(of: event))
     }
 }

@@ -139,14 +139,14 @@ private struct CaptureToolbar: View {
             panel {
                 HStack(spacing: Quiet.Space.s2) {
                     MarkToolButtons(tools: AnnotationTool.captureTools, activeTool: bar.tool, tooltip: { Self.tooltip($0) }) { tool in
-                        model.perform { $0.setTool(tool) }
+                        model.act { $0.setTool(tool) }
                     }
                     QuietRule(vertical: true)
-                    EditorIconButton("arrow.uturn.backward", help: "Undo (⌘Z)", disabled: !bar.canUndo) { model.perform { $0.undo() } }
-                    EditorIconButton("arrow.uturn.forward", help: "Redo (⇧⌘Z)", disabled: !bar.canRedo) { model.perform { $0.redo() } }
+                    EditorIconButton("arrow.uturn.backward", help: "Undo (⌘Z)", disabled: !bar.canUndo) { model.act { $0.undo() } }
+                    EditorIconButton("arrow.uturn.forward", help: "Redo (⇧⌘Z)", disabled: !bar.canRedo) { model.act { $0.redo() } }
                     if bar.canBringBack {
                         EditorIconButton("clock.arrow.circlepath", help: "Bring back the last drawings (G)") {
-                            model.perform { $0.bringBack() }
+                            model.act { $0.bringBack() }
                         }
                     }
                     EditorIconButton("gearshape", help: "Capture settings") {
@@ -168,7 +168,7 @@ private struct CaptureToolbar: View {
                     openPicker: $model.openPicker,
                     usesPopover: false,
                     change: { group, change in model.perform { $0.setStyle(group: group, change) } },
-                    pickFromScreen: { target in model.perform { $0.setTool(.eyedropper, target: target) } }
+                    pickFromScreen: { target in model.act { $0.setTool(.eyedropper, target: target) } }
                 )
                 panel { row }
                 if let target = model.openPicker {
@@ -188,7 +188,7 @@ private struct CaptureToolbar: View {
             finishButton("Save…  ⌘S", .save, "Save a PNG")
             finishButton("Edit  ⌘E", .edit, "Open it in the editor")
             Button {
-                model.perform { $0.finish(.copy) }
+                model.act { $0.finish(.copy) }
             } label: {
                 AccentButtonLabel("Copy  ⌘C")
             }
@@ -199,7 +199,7 @@ private struct CaptureToolbar: View {
     }
 
     private func finishButton(_ title: String, _ how: CaptureFinish, _ help: String) -> some View {
-        Button(title) { model.perform { $0.finish(how) } }
+        Button(title) { model.act { $0.finish(how) } }
             .help(help)
     }
 

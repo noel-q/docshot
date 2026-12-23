@@ -191,6 +191,8 @@ public final class PreviewThumbnailController: NSObject {
     }
 
     private func hide(_ card: PreviewCard) {
+        // A window that leaves the screen may not say that the pointer left it.
+        card.isHovered = false
         card.timer?.cancel()
         card.panel.orderOut(nil)
     }

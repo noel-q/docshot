@@ -25,7 +25,7 @@ extension AnnotationItem {
     public var textFace: TextFace { TextFace(bold: extras.bold, italic: extras.italic) }
 
     /// A step's disc grows with the line width.
-    public var stepRadius: CGFloat { 12 + strokeWidth * 2 }
+    public var stepRadius: CGFloat { 12 * extras.scale + strokeWidth * 2 }
 
     /// A freehand stroke. Handwriting puts strokes close together, so the last one is never
     /// picked up while its tool is still active.
@@ -309,6 +309,7 @@ extension AnnotationItem {
         item.strokeWidth = strokeWidth * factor
         item.extras.cornerRadius = extras.cornerRadius * factor
         item.extras.strength = extras.strength * factor
+        item.extras.scale = extras.scale * factor
         switch type {
         case .arrow(let start, let end): item.type = .arrow(start: scalePoint(start), end: scalePoint(end))
         case .line(let start, let end): item.type = .line(start: scalePoint(start), end: scalePoint(end))

@@ -35,7 +35,7 @@ struct MarkGeometryTests {
     }
 
     @Test("Resizing a turned box keeps the opposite corner still, even past it",
-          arguments: [CGPoint(x: 500, y: 450), CGPoint(x: 120, y: 110)])
+          arguments: [CGPoint(x: 500, y: 450), CGPoint(x: 120, y: 60)])
     func resizeTurned(to point: CGPoint) {
         let item = box(CGRect(x: 200, y: 200, width: 200, height: 100), turned: 25)
         let resized = item.resized(.bottomRight, to: point)
@@ -153,6 +153,13 @@ struct MarkGeometryTests {
         let json = try #require(String(data: JSONEncoder().encode(plain), encoding: .utf8))
         #expect(!json.contains("extras"))
         #expect(!json.contains("rotation"))
+    }
+
+    @Test("A step made for a less sharp display shrinks as a whole")
+    func scaledStep() {
+        let step = AnnotationItem.step(at: CGPoint(x: 100, y: 100), style: MarkStyle())
+        #expect(step.scaled(by: 0.5).stepRadius == step.stepRadius / 2)
+        #expect(step.scaled(by: 0.5).boundingBox == CGRect(x: 40, y: 40, width: 20, height: 20))
     }
 
     @Test("A history keeps its shape in another picture's pixels")

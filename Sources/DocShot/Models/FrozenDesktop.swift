@@ -69,7 +69,11 @@ public struct FrozenDesktop: Sendable {
     /// The region's pixels, at the scale of the display it is on, or at the sharpest scale when
     /// it crosses displays. Nil when part of it was never frozen; it then has to be captured live.
     public func cutout(_ region: CGRect) -> Cutout? {
-        let touched = displays.filter { rect(fromGlobal: $0.frameInCG).intersects(region) }
+        // Sharing only an edge with a display is not being on it.
+        let touched = displays.filter {
+            let shared = rect(fromGlobal: $0.frameInCG).intersection(region)
+            return !shared.isNull && shared.width > 0 && shared.height > 0
+        }
         let parts = touched.compactMap { display in
             snapshots.first { $0.descriptor.displayID == display.displayID }
         }

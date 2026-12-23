@@ -426,6 +426,12 @@ public struct CaptureSession: Sendable {
         }
     }
 
+    /// Leaves the text as it was, for when nothing on screen is holding what was typed.
+    public mutating func abandonTyping() {
+        typingAt = nil
+        typingOver = nil
+    }
+
     /// Opens a text again, as double-clicking it does: any text with the select tool, otherwise
     /// only the one just drawn.
     @discardableResult

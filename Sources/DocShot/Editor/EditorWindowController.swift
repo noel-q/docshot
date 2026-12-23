@@ -93,6 +93,8 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         // Captures keeps the marks, whichever way the editor closed (plan 4.5: Discard keeps
         // the capture in the cache while history is on).
         if let viewModel {
+            // Words still being typed belong to the screenshot too.
+            viewModel.commitTextEditing()
             viewModel.nextStyle.remember()
             let state = viewModel.captureState
             if let id = viewModel.captureID {

@@ -5,6 +5,8 @@ import type { Style } from './core/style.ts'
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
 export type Picture = HTMLCanvasElement | OffscreenCanvas
+/** Part of the picture, with its top left corner at `x`, `y` on the desktop. */
+interface Source { canvas: Picture; x: number; y: number }
 
 const FONT = '"Segoe UI", system-ui, sans-serif'
 export const textFont = (s: Style, size = s.textSize): string => `${s.italic ? 'italic ' : ''}${s.bold ? 700 : 400} ${size}px ${FONT}`
@@ -23,21 +25,26 @@ export function measureText(text: string, style: Style): Size {
 
 /** Draws one mark. The capture screen, the export and later the editor all use this, so they always match. */
 export function drawMark(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): void {
+  draw(g, m, marks, () => beneath(m, marks, picture))
+}
+
+/** `under` gives what the mark covers. Only blur and pixelate ask for it. */
+function draw(g: Context, m: Mark, marks: readonly Mark[], under: () => Source): void {
   const canShade = m.kind !== 'blur' && m.kind !== 'pixelate' && m.kind !== 'redact' && m.kind !== 'highlight'
-  if (!m.style.shadow || !canShade) { g.save(); paint(g, m, marks, picture); g.restore(); return }
+  if (!m.style.shadow || !canShade) { g.save(); paint(g, m, marks, under); g.restore(); return }
   // Painted once on its own first, so a border doesn't drop a shadow onto its own fill.
   const b = extent(m), pad = m.style.width * 5 + 20
   const x = Math.floor(b.x - pad), y = Math.floor(b.y - pad)
   const layer = new OffscreenCanvas(Math.ceil(b.width + pad * 2), Math.ceil(b.height + pad * 2)), l = layer.getContext('2d')!
   l.translate(-x, -y)
-  paint(l, m, marks, picture)
+  paint(l, m, marks, under)
   g.save()
   g.shadowColor = 'rgb(0 0 0 / 0.55)'; g.shadowBlur = 8; g.shadowOffsetX = 2; g.shadowOffsetY = 3
   g.drawImage(layer, x, y)
   g.restore()
 }
 
-function paint(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): void {
+function paint(g: Context, m: Mark, marks: readonly Mark[], under: () => Source): void {
   const s = m.style
   g.strokeStyle = g.fillStyle = s.colour
   g.lineWidth = s.width
@@ -63,7 +70,7 @@ function paint(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): v
       // Only the shape turns. What shows through it stays lined up with the picture.
       g.beginPath(); g.rect(m.rect.x, m.rect.y, m.rect.width, m.rect.height); g.clip()
       g.setTransform(upright)
-      paintObscured(g, m.kind, extent(m), s.strength, picture)
+      paintObscured(g, m.kind, extent(m), s.strength, under())
       break
     case 'line': g.beginPath(); g.moveTo(m.from.x, m.from.y); g.lineTo(m.to.x, m.to.y); setDash(g, s); g.stroke(); break
     case 'arrow': {
@@ -119,26 +126,72 @@ function setDash(g: Context, s: Style): void {
   if (s.dash === 'dashdot') { g.lineCap = 'butt'; g.setLineDash([w * 3, w * 1.5, w, w * 1.5]) }
 }
 
-/** Fills `r` with the hidden version of the picture. The caller has already clipped to the shape. */
-function paintObscured(g: Context, kind: 'blur' | 'pixelate', r: Rect, strength: number, picture: Picture): void {
+const blurRadius = (strength: number): number => strength * 2
+const blockSize = (strength: number): number => 2 + strength * 2
+
+/** The area whose pixels a blur or pixelate mixes together, which is a little more than its box. */
+function sampled(m: Mark): Rect {
+  const r = extent(m), pad = m.kind === 'blur' ? blurRadius(m.style.strength) * 3 : blockSize(m.style.strength)
+  return { x: r.x - pad, y: r.y - pad, width: r.width + pad * 2, height: r.height + pad * 2 }
+}
+
+/**
+ * What a blur or pixelate covers: the picture with every earlier mark already on it.
+ * Working from the bare picture would bring back whatever a redaction underneath had hidden.
+ */
+function beneath(m: Mark, marks: readonly Mark[], picture: Picture): Source {
+  // A mark still being drawn isn't in the list yet, and goes on top of everything that is.
+  const at = marks.findIndex(x => x.id === m.id), earlier = at < 0 ? marks : marks.slice(0, at)
+  if (!earlier.length) return { canvas: picture, x: 0, y: 0 }
+  let { x, y, width, height } = sampled(m), right = x + width, bottom = y + height
+  // An earlier blur that shows here needs its own surroundings too, or it would come out different.
+  for (const e of earlier.toReversed()) {
+    if (e.kind !== 'blur' && e.kind !== 'pixelate') continue
+    const r = sampled(e)
+    if (r.x >= right || r.y >= bottom || r.x + r.width <= x || r.y + r.height <= y) continue
+    x = Math.min(x, r.x); y = Math.min(y, r.y)
+    right = Math.max(right, r.x + r.width); bottom = Math.max(bottom, r.y + r.height)
+  }
+  x = Math.max(0, Math.floor(x)); y = Math.max(0, Math.floor(y))
+  width = Math.max(1, Math.min(picture.width, Math.ceil(right)) - x)
+  height = Math.max(1, Math.min(picture.height, Math.ceil(bottom)) - y)
+  const canvas = new OffscreenCanvas(width, height), g = canvas.getContext('2d')!, source = { canvas, x, y }
+  g.translate(-x, -y)
+  g.drawImage(picture, x, y, width, height, x, y, width, height)
+  // Drawn in order, so what is on the canvas so far is what each one covers.
+  for (const e of earlier) draw(g, e, marks, () => source)
+  return source
+}
+
+/** Fills `r` with the hidden version of `under`. The caller has already clipped to the shape. */
+function paintObscured(g: Context, kind: 'blur' | 'pixelate', r: Rect, strength: number, under: Source): void {
   if (r.width < 1 || r.height < 1) return
+  const { canvas } = under
   if (kind === 'blur') {
     // Drawn from a little outside the box, or its edges would fade into the sharp picture.
-    const radius = strength * 2, pad = radius * 3
-    const x = Math.max(0, r.x - pad), y = Math.max(0, r.y - pad)
-    const w = Math.min(picture.width, r.x + r.width + pad) - x, h = Math.min(picture.height, r.y + r.height + pad) - y
+    const radius = blurRadius(strength), pad = radius * 3
+    const x = Math.max(under.x, r.x - pad), y = Math.max(under.y, r.y - pad)
+    const w = Math.min(under.x + canvas.width, r.x + r.width + pad) - x, h = Math.min(under.y + canvas.height, r.y + r.height + pad) - y
     if (w <= 0 || h <= 0) return
+    // Copied before the plain colour goes down, as `under` can be the canvas being drawn on.
+    let from = under
+    if (canvas === g.canvas) {
+      from = { canvas: new OffscreenCanvas(canvas.width, canvas.height), x: under.x, y: under.y }
+      from.canvas.getContext('2d')!.drawImage(canvas, 0, 0)
+    }
     // The plain colour underneath stops sharp pixels showing through at the desktop's edge.
     g.fillStyle = '#808080'; g.fillRect(r.x, r.y, r.width, r.height)
     g.filter = `blur(${radius}px)`
-    g.drawImage(picture, x, y, w, h, x, y, w, h)
+    g.drawImage(from.canvas, x - from.x, y - from.y, w, h, x, y, w, h)
     return
   }
-  const block = 2 + strength * 2
+  const block = blockSize(strength)
   const cols = Math.max(1, Math.ceil(r.width / block)), rows = Math.max(1, Math.ceil(r.height / block))
   const small = new OffscreenCanvas(cols, rows), c = small.getContext('2d')!
+  // Solid first. Blocks past the desktop's edge would otherwise be part see-through, with the sharp picture behind them.
+  c.fillStyle = '#808080'; c.fillRect(0, 0, cols, rows)
   c.imageSmoothingQuality = 'high'
-  c.drawImage(picture, r.x, r.y, cols * block, rows * block, 0, 0, cols, rows)
+  c.drawImage(canvas, r.x - under.x, r.y - under.y, cols * block, rows * block, 0, 0, cols, rows)
   g.imageSmoothingEnabled = false
   g.drawImage(small, 0, 0, cols, rows, r.x, r.y, cols * block, rows * block)
 }

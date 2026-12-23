@@ -72,7 +72,8 @@
     "Sources/DocShot/Models/MarkGeometry.swift",
     "Sources/DocShot/Models/CaptureGeometry.swift",
     "Sources/DocShot/Models/ColourMaths.swift",
-    "Sources/DocShot/Editor/MarkRenderer.swift"
+    "Sources/DocShot/Editor/MarkRenderer.swift",
+    "Sources/DocShot/Models/CaptureSettings.swift"
   ],
 
   "appOnlyProductionSources": [
@@ -113,7 +114,9 @@
     "Sources/DocShot/Clipboard/ClipboardHistoryView.swift",
     "Sources/DocShot/Clipboard/ClipboardSettingsSection.swift",
     "Sources/DocShot/Clipboard/ClipboardDebugHooks.swift",
-    "Sources/DocShot/Clipboard/ClipboardPreviewPane.swift"
+    "Sources/DocShot/Clipboard/ClipboardPreviewPane.swift",
+    "Sources/DocShot/Editor/ColourPickerPanel.swift",
+    "Sources/DocShot/Editor/MarkToolbar.swift"
   ],
 
   "swiftPackageOnlySuites": [

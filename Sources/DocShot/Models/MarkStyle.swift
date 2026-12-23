@@ -248,3 +248,36 @@ extension MarkStyle {
         self[limit] += larger ? by : -by
     }
 }
+
+/// The colours a mark can have, so the picker and the eyedropper know which one they set.
+public enum MarkColour: Equatable, Hashable, Sendable {
+    case main, fill, textFill, textBorder
+
+    /// The fill and the border of text can be left out.
+    public var isOptional: Bool { self == .textFill || self == .textBorder }
+
+    public func value(in style: MarkStyle) -> CodableColor? {
+        switch self {
+        case .main: return style.colour
+        case .fill: return style.extras.fill
+        case .textFill: return style.textFill
+        case .textBorder: return style.textBorderColour
+        }
+    }
+
+    /// None is ignored for a colour that can't be left out.
+    public func set(_ colour: CodableColor?, in style: inout MarkStyle) {
+        switch self {
+        case .main: style.colour = colour ?? style.colour
+        case .fill: style.extras.fill = colour ?? style.extras.fill
+        case .textFill: style.textFill = colour
+        case .textBorder: style.textBorderColour = colour
+        }
+    }
+
+    /// Opacity goes with whichever colour does the filling.
+    public func hasOpacity(for tool: AnnotationTool?, style: MarkStyle) -> Bool {
+        guard let tool, MarkOption.options(for: tool).contains(.shape) else { return false }
+        return self == .fill || (self == .main && style.shape == .filled)
+    }
+}

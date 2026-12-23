@@ -118,6 +118,9 @@ export class Toolbar {
     this.target = 'colour'
   }
 
+  /** Out of the way during a drag. Set at once, not with the next frame, or a quick click would go through it. */
+  setAway(away: boolean): void { this.root.classList.toggle('away', away) }
+
   private act(press: (s: CaptureSession) => void): void {
     const s = this.session()
     if (s) { press(s); this.changed() }
@@ -202,7 +205,6 @@ export class Toolbar {
     for (const r of this.optionRefresh) r(s.shownStyle)
     const open = !!s.region && !s.drawingRegion
     for (const e of this.doneGroup) e.hidden = !open
-    this.root.classList.toggle('away', s.dragging)
     // Moving it mid-drag would slide it under the pointer, and an open panel would come away from its button.
     if (s.dragging || this.popover.open) return
     const { offsetWidth: w, offsetHeight: h } = this.root

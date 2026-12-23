@@ -1,9 +1,9 @@
 import {
   type Point, type Rect, type RegionHandle,
-  clip, contains, distance, handlePoints, moveWithin, rectFrom, resizeRect, snapAngle, squareCorner,
+  angleTo, centre, clip, contains, distance, handlePoints, moveWithin, rectFrom, resizeRect, snapAngle, squareCorner,
 } from './geometry.ts'
-import { type Mark, type MarkHandle, type MarkKind, bounds, markAt, markHandles, moved, resized, type Size } from './marks.ts'
-import { DEFAULT_STYLE, type Style, clampOption, sizeOption } from './style.ts'
+import { type Mark, type MarkHandle, type MarkKind, bounds, angleOf, grips, markAt, markHandles, moved, resized, reworded, turnedTo, type Size } from './marks.ts'
+import { DEFAULT_STYLE, type Style, clampOption, nextTextSize, sizeOption } from './style.ts'
 
 export type Tool = 'region' | 'select' | 'eyedropper' | MarkKind
 /** `finish` lets the pressed shortcut decide what happens; the others were asked for by key or button. */
@@ -50,6 +50,7 @@ type Drag =
   | { kind: 'sizeRegion'; handle: RegionHandle; start: Point; from: Rect }
   | { kind: 'draw'; start: Point }
   | { kind: 'moveMark'; start: Point; from: Mark }
+  | { kind: 'turnMark'; start: Point; from: Mark }
   | { kind: 'sizeMark'; handle: MarkHandle; start: Point; from: Mark }
 
 /**
@@ -91,6 +92,7 @@ export class CaptureSession {
 
   get dragging(): boolean { return this.drag !== null }
   get drawingRegion(): boolean { return this.drag?.kind === 'newRegion' }
+  get turning(): boolean { return this.drag?.kind === 'turnMark' }
   get selected(): Mark | undefined { return this.marks.find(m => m.id === this.selectedId) }
   /** The kind whose options to show: the selected mark's, otherwise the active tool's. */
   get styledKind(): MarkKind | null {
@@ -103,21 +105,24 @@ export class CaptureSession {
 
   // Pointer
 
-  press(p: Point): void {
+  /** Ctrl draws a new mark even on top of the one just drawn. */
+  press(p: Point, mods: Mods = {}): void {
     if (this.outcome || this.drag) return
     this.pointer = p
     if (this.tool === 'region') return this.pressRegion(p)
     if (this.tool === 'select') return this.pressSelect(p)
     // The view reads the colour from the picture; there are no pixels here.
     if (this.tool === 'eyedropper') return
+    // The mark just drawn is still selected, so it can be adjusted before drawing the next one elsewhere.
+    if (!mods.ctrl && (this.pressHandle(p) || this.pressSelected(p))) return
     this.selectedId = null
     const base = { id: this.nextId++, style: this.style }
     switch (this.tool) {
       case 'text': this.typingAt = p; return
-      case 'step': this.commit([...this.marks, { ...base, kind: 'step', at: p }]); return
+      case 'step': this.commit([...this.marks, { ...base, kind: 'step', at: p }]); this.selectedId = base.id; return
       case 'arrow': case 'line': this.draft = { ...base, kind: this.tool, from: p, to: p }; break
       case 'pen': case 'highlight': this.draft = { ...base, kind: this.tool, points: [p] }; break
-      default: this.draft = { ...base, kind: this.tool, rect: { ...p, width: 0, height: 0 } }
+      default: this.draft = { ...base, kind: this.tool, rect: { ...p, width: 0, height: 0 }, angle: 0 }
     }
     this.drag = { kind: 'draw', start: p }
   }
@@ -148,6 +153,11 @@ export class CaptureSession {
         return
       case 'draw': this.draft = this.drawn(this.draft!, d.start, p, mods); return
       case 'moveMark': this.replace(moved(d.from, p.x - d.start.x, p.y - d.start.y)); return
+      case 'turnMark': {
+        const about = centre(bounds(d.from))
+        this.replace(turnedTo(d.from, angleOf(d.from) + angleTo(about, p) - angleTo(about, d.start), !!mods.shift))
+        return
+      }
       case 'sizeMark': this.replace(resized(d.from, d.handle, this.carried(this.handlePoint(d.from, d.handle), d.start, p))); return
     }
   }
@@ -170,10 +180,10 @@ export class CaptureSession {
         const mark = this.draft!
         this.draft = null
         const size = bounds(mark)
-        if (Math.max(size.width, size.height) >= CLICK) this.commit([...this.marks, mark])
+        if (Math.max(size.width, size.height) >= CLICK) { this.commit([...this.marks, mark]); this.selectedId = mark.id }
         return
       }
-      case 'moveMark': case 'sizeMark': {
+      case 'moveMark': case 'sizeMark': case 'turnMark': {
         // The drag changed the mark live; undo has to go back to how it was before.
         const now = this.marks
         const before = now.map(m => m.id === d.from.id ? d.from : m)
@@ -202,6 +212,9 @@ export class CaptureSession {
     if (this.outcome || this.typingAt) return false
     const k = key.length === 1 ? key.toLowerCase() : key
     if (mods.ctrl) {
+      // Word's keys are Ctrl+Shift+> and Ctrl+Shift+<. They work without Shift too.
+      if (k === '>' || k === '.') return this.resizeText(1)
+      if (k === '<' || k === ',') return this.resizeText(-1)
       switch (k) {
         case 'z': if (mods.shift) this.redo(); else this.undo(); return true
         case 'y': this.redo(); return true
@@ -254,7 +267,7 @@ export class CaptureSession {
     if (!m || this.drag) return
     const style = { ...m.style, ...change }
     if (JSON.stringify(style) === JSON.stringify(m.style)) return
-    const next: Mark = m.kind === 'text' ? { ...m, style, box: this.setup.measure(m.text, style) } : { ...m, style }
+    const next: Mark = m.kind === 'text' ? reworded(m, m.text, style, this.setup.measure(m.text, style)) : { ...m, style }
     if (group !== null && group === this.styleGroup) return this.replace(next)
     this.commit(this.marks.map(x => x.id === m.id ? next : x))
     this.styleGroup = group
@@ -271,11 +284,20 @@ export class CaptureSession {
     if (over) {
       if (empty) this.remove(over.id)
       else if (text !== over.text) {
-        this.commit(this.marks.map(m => m.id === over.id ? { ...over, text, box: this.setup.measure(text, over.style) } : m))
+        this.commit(this.marks.map(m => m.id === over.id ? reworded(over, text, over.style, this.setup.measure(text, over.style)) : m))
       }
     } else if (!empty) {
-      this.commit([...this.marks, { id: this.nextId++, kind: 'text', at, text, style: this.style, box: this.setup.measure(text, this.style) }])
+      const id = this.nextId++
+      this.commit([...this.marks, { id, kind: 'text', at, text, style: this.style, box: this.setup.measure(text, this.style), angle: 0 }])
+      this.selectedId = id
     }
+  }
+
+  /** One of Word's steps up or down, for the text being typed, the selected text or the next one. */
+  resizeText(direction: 1 | -1): boolean {
+    if (this.styledKind !== 'text') return false
+    this.setStyle({ textSize: nextTextSize(this.shownStyle.textSize, direction) })
+    return true
   }
 
   private resizeStyle(direction: 1 | -1): boolean {
@@ -289,7 +311,7 @@ export class CaptureSession {
   /** Opens a text again, as double-clicking it does. */
   editText(p: Point): boolean {
     const m = markAt(this.marks, p, GRAB)
-    if (this.tool !== 'select' || m?.kind !== 'text') return false
+    if (m?.kind !== 'text' || (this.tool !== 'select' && m.id !== this.selectedId)) return false
     this.drag = null
     this.selectedId = m.id
     this.typingAt = m.at
@@ -337,10 +359,11 @@ export class CaptureSession {
   /** What a press at the pointer would do, for the cursor. */
   handleAt(p: Point): RegionHandle | MarkHandle | 'move' | null {
     if (this.tool === 'region' && this.region) return this.regionHandle(p) ?? (contains(this.region, p) ? 'move' : null)
-    if (this.tool !== 'select') return null
+    if (this.tool === 'region' || this.tool === 'eyedropper') return null
     const m = this.selected
     const handle = m && markHandles(m).find(([, q]) => distance(p, q) <= GRAB)?.[0]
-    return handle ?? (markAt(this.marks, p, GRAB) ? 'move' : null)
+    if (handle) return handle
+    return (this.tool === 'select' ? markAt(this.marks, p, GRAB) : m && grips(m, p, GRAB)) ? 'move' : null
   }
 
   // Inside
@@ -356,12 +379,25 @@ export class CaptureSession {
   }
 
   private pressSelect(p: Point): void {
-    const current = this.selected
-    const handle = current && markHandles(current).find(([, q]) => distance(p, q) <= GRAB)?.[0]
-    if (current && handle) { this.drag = { kind: 'sizeMark', handle, start: p, from: current }; return }
+    if (this.pressHandle(p)) return
     const mark = markAt(this.marks, p, GRAB)
     this.selectedId = mark?.id ?? null
     if (mark) this.drag = { kind: 'moveMark', start: p, from: mark }
+  }
+
+  private pressHandle(p: Point): boolean {
+    const from = this.selected
+    const handle = from && markHandles(from).find(([, q]) => distance(p, q) <= GRAB)?.[0]
+    if (!from || !handle) return false
+    this.drag = handle === 'turn' ? { kind: 'turnMark', start: p, from } : { kind: 'sizeMark', handle, start: p, from }
+    return true
+  }
+
+  private pressSelected(p: Point): boolean {
+    const from = this.selected
+    if (!from || !grips(from, p, GRAB)) return false
+    this.drag = { kind: 'moveMark', start: p, from }
+    return true
   }
 
   private drawn(m: Mark, start: Point, p: Point, mods: Mods): Mark {
@@ -422,7 +458,7 @@ export class CaptureSession {
     this.draft = null
     if (d?.kind === 'newRegion') this.region = null
     if (d?.kind === 'sizeRegion') this.region = d.from
-    if (d?.kind === 'moveMark' || d?.kind === 'sizeMark') this.replace(d.from)
+    if (d?.kind === 'moveMark' || d?.kind === 'sizeMark' || d?.kind === 'turnMark') this.replace(d.from)
     this.updateHover()
   }
 

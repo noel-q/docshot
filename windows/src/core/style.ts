@@ -87,3 +87,9 @@ export function readStyle(saved: unknown): Style {
   }
   return out as unknown as Style
 }
+
+/** Word's text sizes, then tens. */
+const TEXT_SIZES = [10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72, 80, 90, 100, 110, 120]
+
+export const nextTextSize = (size: number, direction: 1 | -1): number =>
+  (direction > 0 ? TEXT_SIZES.find(s => s > size) : TEXT_SIZES.findLast(s => s < size)) ?? size

@@ -1,6 +1,6 @@
-import { type Point, type Rect, handlePoints } from './core/geometry.ts'
+import { type Point, type Rect, handlePoints, turned, centre } from './core/geometry.ts'
 import { rgbToHex } from './core/colour.ts'
-import { type Mark, bounds, markHandles, textPadding } from './core/marks.ts'
+import { type Mark, angleOf, bounds, corners, markHandles, textPadding } from './core/marks.ts'
 import { type Action, CaptureSession, type Mods, type Snapshot } from './core/session.ts'
 import { $ } from './dom.ts'
 import type { Frame } from './host.ts'
@@ -45,7 +45,7 @@ export class CaptureScreen {
     this.live.addEventListener('pointerdown', e => {
       if (this.session?.typingAt) { this.endTyping(); e.preventDefault(); return }
       if (e.button === 0 && this.session?.tool === 'eyedropper') { this.toolbar.picked(this.colourAt(point(e))); return }
-      if (e.button === 0) { this.live.setPointerCapture(e.pointerId); during(s => s.press(point(e))) }
+      if (e.button === 0) { this.live.setPointerCapture(e.pointerId); during(s => s.press(point(e), mods(e))) }
       e.preventDefault()
     })
     this.live.addEventListener('pointermove', e => during(s => s.move(point(e), mods(e))))
@@ -60,6 +60,7 @@ export class CaptureScreen {
       if (e.target instanceof HTMLInputElement) return
       if (s.typingAt) {
         // Enter ends the text and Shift+Enter starts a line. Esc keeps what was typed, as on the Mac.
+        if (e.ctrlKey && '<>,.'.includes(e.key)) { e.preventDefault(); s.resizeText(e.key === '>' || e.key === '.' ? 1 : -1); this.changed(); return }
         if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); this.endTyping() }
         return
       }
@@ -110,6 +111,7 @@ export class CaptureScreen {
       return
     }
     if (this.session?.typingAt && this.typing.hidden) this.beginTyping(this.session)
+    this.toolbar.setAway(!!this.session?.dragging)
     if (this.queued) return
     this.queued = true
     requestAnimationFrame(() => { this.queued = false; this.draw() })
@@ -144,15 +146,25 @@ export class CaptureScreen {
     if (s.tool === 'region' && s.region && !s.drawingRegion) this.drawHandles(g, Object.values(handlePoints(s.region)), scale)
     if (s.typingAt) this.styleTyping(s)
     if (s.selected && !s.typingAt) {
-      const m = s.selected, b = bounds(m)
+      const m = s.selected, handles = markHandles(m)
       if (m.kind !== 'arrow' && m.kind !== 'line') {
         g.strokeStyle = this.accent; g.lineWidth = scale; g.setLineDash([4 * scale, 3 * scale])
-        g.strokeRect(b.x - 4, b.y - 4, b.width + 8, b.height + 8); g.setLineDash([])
+        const [first, ...rest] = corners(m)
+        g.beginPath(); g.moveTo(first.x, first.y); for (const p of rest) g.lineTo(p.x, p.y); g.closePath(); g.stroke(); g.setLineDash([])
+        const turn = handles.find(([h]) => h === 'turn')?.[1]
+        if (turn) {
+          // Joined to the nearer side, as the handle moves below a mark at the top of the screen.
+          const middle = (a: Point, b: Point): Point => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 })
+          const top = middle(first, rest[0]!), bottom = middle(rest[1]!, rest[2]!)
+          const from = Math.hypot(top.x - turn.x, top.y - turn.y) < Math.hypot(bottom.x - turn.x, bottom.y - turn.y) ? top : bottom
+          g.beginPath(); g.moveTo(from.x, from.y); g.lineTo(turn.x, turn.y); g.stroke()
+        }
       }
-      this.drawHandles(g, markHandles(m).map(([, p]) => p), scale)
+      this.drawHandles(g, handles.map(([, p]) => p), scale)
     }
     this.live.style.cursor = this.cursor(s)
     this.showSize(shown, scale)
+    if (s.turning && s.selected) this.showAngle(s, angleOf(s.selected), scale)
     this.showLens(s, frame, scale)
     this.toolbar.update(s, scale)
   }
@@ -166,7 +178,13 @@ export class CaptureScreen {
     const over = s.handleAt(s.pointer)
     if (over === 'move') return 'move'
     if (over === 'from' || over === 'to') return 'crosshair'
-    if (over) return `${over}-resize`
+    if (s.turning) return 'grabbing'
+    if (over === 'turn') return 'grab'
+    if (over) {
+      // A turned box's corners point other ways, so the arrow turns with them.
+      const ways = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'], turn = s.tool === 'region' || !s.selected ? 0 : angleOf(s.selected)
+      return `${ways[(ways.indexOf(over) + Math.round(turn / (Math.PI / 4))) % 8]}-resize`
+    }
     return s.tool === 'select' ? 'default' : s.tool === 'text' ? 'text' : 'crosshair'
   }
 
@@ -176,6 +194,12 @@ export class CaptureScreen {
     this.size.textContent = `${r.width} × ${r.height}`
     const above = r.y / scale - 28
     this.size.style.translate = `${Math.max(4, r.x / scale)}px ${above > 4 ? above : r.y / scale + 6}px`
+  }
+
+  private showAngle(s: CaptureSession, angle: number, scale: number): void {
+    this.size.hidden = false
+    this.size.textContent = `${Math.round(angle * 180 / Math.PI) % 360}°`
+    this.size.style.translate = `${s.pointer.x / scale + 16}px ${s.pointer.y / scale + 16}px`
   }
 
   /** The magnifier shows while a region is being picked, and gets out of the way otherwise. */
@@ -214,8 +238,11 @@ export class CaptureScreen {
   /** Makes the text field look like the mark it will become. */
   private styleTyping(s: CaptureSession): void {
     const style = s.shownStyle, scale = devicePixelRatio, pad = textPadding(style), at = s.typingAt!
+    // Turned about its top left corner, which is the point that stays put as the text grows.
+    const over = s.typingOver, angle = over?.angle ?? 0
+    const box = over ? bounds(over) : null, corner = box ? turned({ x: at.x - pad, y: at.y - pad }, centre(box), angle) : { x: at.x - pad, y: at.y - pad }
     Object.assign(this.typing.style, {
-      translate: `${(at.x - pad) / scale}px ${(at.y - pad) / scale}px`, padding: `${pad / scale}px`,
+      translate: `${corner.x / scale}px ${corner.y / scale}px`, rotate: `${angle}rad`, transformOrigin: '0 0', padding: `${pad / scale}px`,
       font: textFont(style, style.textSize / scale), lineHeight: String(LINE_HEIGHT), color: style.colour,
       background: style.textFill ?? 'transparent', borderRadius: `${Math.min(style.textSize * 0.2, 12) / scale}px`,
       boxShadow: style.textBorder ? `0 0 0 ${Math.max(2, style.textSize / 14) / 2 / scale}px ${style.textBorder}` : 'none',

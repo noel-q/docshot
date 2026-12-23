@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import type { Point } from '../src/core/geometry.ts'
-import { stepLabel, stepNumber } from '../src/core/marks.ts'
+import { corners, markHandles, stepLabel, stepNumber } from '../src/core/marks.ts'
 import { CaptureSession, type Mods, type Setup } from '../src/core/session.ts'
 import { DEFAULT_STYLE, OPTIONS, type Style, applies, readStyle } from '../src/core/style.ts'
 import { readSettings } from '../src/settings.ts'
@@ -16,7 +16,7 @@ const start = (over: Partial<Setup> = {}): CaptureSession =>
   new CaptureSession({ desktop, monitors: [left, right], windows: [front, back], keepRegion: false, pointer: at(3000, 500), measure: (text, style) => ({ width: text.length * style.textSize, height: style.textSize }), ...over })
 
 function drag(s: CaptureSession, a: Point, b: Point, mods: Mods = {}): void {
-  s.press(a); s.move(b, mods); s.release(b, mods)
+  s.press(a, mods); s.move(b, mods); s.release(b, mods)
 }
 
 /** Read through a call, so an earlier `outcome is null` check doesn't narrow the type. */
@@ -137,12 +137,12 @@ describe('marks', () => {
     s.secondary(at(200, 100))
     assert.deepEqual(s.marks.map(m => stepNumber(s.marks, m.id)), [1, 2])
   })
-  test('a new colour restyles the selected mark only', () => {
+  test('a new colour restyles the selected mark, and nothing once it is deselected', () => {
     const s = start()
     s.key('r'); drag(s, at(10, 10), at(90, 90))
-    s.setStyle({ colour: '#000000' })
-    assert.equal(s.marks[0]!.style.colour, '#e63333')
-    s.key('v'); drag(s, at(50, 50), at(50, 50)); s.setStyle({ colour: '#ffffff' })
+    s.setStyle({ colour: '#ffffff' })
+    assert.equal(s.marks[0]!.style.colour, '#ffffff')
+    s.key('Escape'); s.setStyle({ colour: '#000000' })
     assert.equal(s.marks[0]!.style.colour, '#ffffff')
   })
   test('typing owns the keyboard, and empty text is dropped', () => {
@@ -288,7 +288,7 @@ describe('capture again', () => {
   test('text can be changed, and clearing it removes it', () => {
     const s = start()
     s.key('t'); s.press(at(50, 50)); s.finishText('Hi')
-    assert.equal(s.editText(at(55, 55)), false)
+    s.key('Escape'); assert.equal(s.editText(at(55, 55)), false)
     s.key('v'); assert.equal(s.editText(at(55, 55)), true)
     s.finishText('Hello')
     const m = s.marks[0]!
@@ -306,4 +306,106 @@ test('settings: copying is on unless it was turned off, and damage is ignored', 
 test('settings: the card shows for 8 seconds unless a sensible time was set', () => {
   for (const text of [null, '{"cardSeconds":0}', '{"cardSeconds":"5"}', '{"cardSeconds":9999}']) assert.equal(readSettings(text).cardSeconds, 8)
   assert.equal(readSettings('{"cardSeconds":20}').cardSeconds, 20)
+})
+
+describe('the mark just drawn', () => {
+  const box = (s: CaptureSession, i = 0) => { const m = s.marks[i]!; return 'rect' in m ? m.rect : assert.fail() }
+  test('is selected, and the next one takes over', () => {
+    const s = start()
+    s.key('r'); drag(s, at(100, 100), at(300, 300)); assert.equal(s.selectedId, s.marks[0]!.id)
+    drag(s, at(500, 500), at(600, 600))
+    assert.equal(s.marks.length, 2)
+    assert.equal(s.selectedId, s.marks[1]!.id)
+    assert.equal(s.tool, 'rectangle')
+  })
+  test('is resized by its handle and moved by its edge', () => {
+    const s = start()
+    s.key('r'); drag(s, at(100, 100), at(300, 300))
+    drag(s, at(300, 300), at(400, 350)); assert.deepEqual(box(s), { x: 100, y: 100, width: 300, height: 250 })
+    drag(s, at(100, 180), at(110, 180)); assert.deepEqual(box(s), { x: 110, y: 100, width: 300, height: 250 })
+    assert.equal(s.marks.length, 1)
+  })
+  test('leaves room to draw inside an outline, but a filled one moves', () => {
+    const s = start()
+    s.key('r'); drag(s, at(100, 100), at(300, 300)); drag(s, at(150, 150), at(200, 200))
+    assert.equal(s.marks.length, 2)
+    s.setStyle({ shape: 'filled' }); drag(s, at(175, 175), at(185, 175))
+    assert.equal(s.marks.length, 2)
+    assert.equal(box(s, 1).x, 160)
+    drag(s, at(185, 175), at(230, 230), { ctrl: true })
+    assert.equal(s.marks.length, 3)
+  })
+  test('does not catch the next pen stroke', () => {
+    const s = start()
+    s.key('f'); drag(s, at(100, 100), at(150, 150)); drag(s, at(125, 125), at(180, 100))
+    assert.equal(s.marks.length, 2)
+  })
+  test('a click elsewhere only deselects', () => {
+    const s = start()
+    s.key('r'); drag(s, at(100, 100), at(300, 300)); drag(s, at(600, 600), at(600, 600))
+    assert.equal(s.selectedId, null)
+    assert.equal(s.marks.length, 1)
+  })
+})
+
+describe('rotation', () => {
+  const near = (a: Point, b: Point): void => assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 0.01, `${JSON.stringify(a)} is not ${JSON.stringify(b)}`)
+  const quarter = (): CaptureSession => {
+    const s = start()
+    s.key('r'); drag(s, at(200, 200), at(400, 300))
+    drag(s, at(300, 172), at(500, 252))
+    return s
+  }
+  test('the handle turns a box, and undo turns it back in one step', () => {
+    const s = quarter()
+    near(corners(s.marks[0]!)[0], at(350, 150))
+    s.undo()
+    near(corners(s.marks[0]!)[0], at(200, 200))
+  })
+  test('Shift turns in steps of 15 degrees', () => {
+    const s = start()
+    s.key('r'); drag(s, at(200, 200), at(400, 300)); drag(s, at(300, 172), at(345, 180), { shift: true })
+    const m = s.marks[0]!
+    assert.equal('angle' in m && Math.round(m.angle * 180 / Math.PI), 30)
+  })
+  test('resizing a turned box keeps the opposite corner still', () => {
+    const s = start()
+    s.key('r'); drag(s, at(200, 200), at(400, 300)); drag(s, at(300, 172), at(340, 180))
+    const before = corners(s.marks[0]!)
+    drag(s, before[2], at(500, 450))
+    const after = corners(s.marks[0]!)
+    near(after[0], before[0])
+    near(after[2], at(500, 450))
+  })
+  test('a turned box is picked up where it is seen', () => {
+    const s = quarter()
+    s.key('v'); drag(s, at(210, 210), at(210, 210)); assert.equal(s.selectedId, null)
+    drag(s, at(300, 340), at(300, 340)); assert.notEqual(s.selectedId, null)
+  })
+  test('the handle goes below a box at the top of the screen', () => {
+    const s = start()
+    s.key('r'); drag(s, at(200, 5), at(400, 105))
+    assert.deepEqual(markHandles(s.marks[0]!).at(-1), ['turn', at(300, 133)])
+  })
+  test('turned text keeps its corner when its size changes', () => {
+    const s = start()
+    s.key('t'); s.press(at(500, 500)); s.finishText('Hello')
+    const [, turn] = markHandles(s.marks[0]!)[0]!
+    drag(s, turn, at(turn.x + 60, turn.y + 20))
+    const before = corners(s.marks[0]!)[0]
+    s.key('>', { ctrl: true, shift: true })
+    near(corners(s.marks[0]!)[0], before)
+  })
+})
+
+test('Ctrl+> and Ctrl+< step through the sizes in Word, for text only', () => {
+  const s = start()
+  s.key('r'); assert.equal(s.key('>', { ctrl: true, shift: true }), false)
+  s.key('t'); s.press(at(50, 50)); s.finishText('Hi')
+  const size = () => s.marks[0]!.style.textSize
+  s.key('>', { ctrl: true, shift: true }); assert.equal(size(), 28)
+  s.key('.', { ctrl: true }); assert.equal(size(), 36)
+  s.key('<', { ctrl: true, shift: true }); s.key(',', { ctrl: true }); assert.equal(size(), 26)
+  for (let i = 0; i < 40; i++) s.key('>', { ctrl: true })
+  assert.equal(size(), 120)
 })

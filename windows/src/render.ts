@@ -1,6 +1,6 @@
 import { readableOn } from './core/colour.ts'
-import type { Rect } from './core/geometry.ts'
-import { type Mark, type Size, bounds, highlightWidth, stepLabel, stepNumber, stepRadius } from './core/marks.ts'
+import { type Rect, centre } from './core/geometry.ts'
+import { type Mark, type Size, angleOf, bounds, extent, highlightWidth, stepLabel, stepNumber, stepRadius } from './core/marks.ts'
 import type { Style } from './core/style.ts'
 
 type Context = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D
@@ -26,7 +26,7 @@ export function drawMark(g: Context, m: Mark, marks: readonly Mark[], picture: P
   const canShade = m.kind !== 'blur' && m.kind !== 'pixelate' && m.kind !== 'redact' && m.kind !== 'highlight'
   if (!m.style.shadow || !canShade) { g.save(); paint(g, m, marks, picture); g.restore(); return }
   // Painted once on its own first, so a border doesn't drop a shadow onto its own fill.
-  const b = bounds(m), pad = m.style.width * 5 + 20
+  const b = extent(m), pad = m.style.width * 5 + 20
   const x = Math.floor(b.x - pad), y = Math.floor(b.y - pad)
   const layer = new OffscreenCanvas(Math.ceil(b.width + pad * 2), Math.ceil(b.height + pad * 2)), l = layer.getContext('2d')!
   l.translate(-x, -y)
@@ -42,6 +42,11 @@ function paint(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): v
   g.strokeStyle = g.fillStyle = s.colour
   g.lineWidth = s.width
   g.lineCap = g.lineJoin = 'round'
+  const upright = g.getTransform(), angle = angleOf(m)
+  if (angle) {
+    const c = centre(bounds(m))
+    g.translate(c.x, c.y); g.rotate(angle); g.translate(-c.x, -c.y)
+  }
   switch (m.kind) {
     case 'rectangle': case 'ellipse': {
       const { x, y, width, height } = m.rect
@@ -54,7 +59,12 @@ function paint(g: Context, m: Mark, marks: readonly Mark[], picture: Picture): v
       break
     }
     case 'redact': g.fillStyle = '#000'; g.fillRect(m.rect.x, m.rect.y, m.rect.width, m.rect.height); break
-    case 'blur': case 'pixelate': paintObscured(g, m.kind, m.rect, s.strength, picture); break
+    case 'blur': case 'pixelate':
+      // Only the shape turns. What shows through it stays lined up with the picture.
+      g.beginPath(); g.rect(m.rect.x, m.rect.y, m.rect.width, m.rect.height); g.clip()
+      g.setTransform(upright)
+      paintObscured(g, m.kind, extent(m), s.strength, picture)
+      break
     case 'line': g.beginPath(); g.moveTo(m.from.x, m.from.y); g.lineTo(m.to.x, m.to.y); setDash(g, s); g.stroke(); break
     case 'arrow': {
       const angle = Math.atan2(m.to.y - m.from.y, m.to.x - m.from.x), cos = Math.cos(angle), sin = Math.sin(angle)
@@ -109,9 +119,9 @@ function setDash(g: Context, s: Style): void {
   if (s.dash === 'dashdot') { g.lineCap = 'butt'; g.setLineDash([w * 3, w * 1.5, w, w * 1.5]) }
 }
 
+/** Fills `r` with the hidden version of the picture. The caller has already clipped to the shape. */
 function paintObscured(g: Context, kind: 'blur' | 'pixelate', r: Rect, strength: number, picture: Picture): void {
   if (r.width < 1 || r.height < 1) return
-  g.beginPath(); g.rect(r.x, r.y, r.width, r.height); g.clip()
   if (kind === 'blur') {
     // Drawn from a little outside the box, or its edges would fade into the sharp picture.
     const radius = strength * 2, pad = radius * 3

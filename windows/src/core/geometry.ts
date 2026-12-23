@@ -72,3 +72,12 @@ export function distanceToSegment(p: Point, a: Point, b: Point): number {
   const t = length === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / length))
   return distance(p, { x: a.x + t * dx, y: a.y + t * dy })
 }
+
+/** `p` turned round `about` by an angle in radians, clockwise on screen. */
+export function turned(p: Point, about: Point, angle: number): Point {
+  if (!angle) return p
+  const cos = Math.cos(angle), sin = Math.sin(angle), x = p.x - about.x, y = p.y - about.y
+  return { x: about.x + x * cos - y * sin, y: about.y + x * sin + y * cos }
+}
+
+export const angleTo = (from: Point, to: Point): number => Math.atan2(to.y - from.y, to.x - from.x)

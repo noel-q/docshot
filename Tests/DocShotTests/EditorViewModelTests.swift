@@ -297,7 +297,7 @@ struct EditorViewModelTests {
     @MainActor
     func testTextOptions() {
         let vm = EditorViewModel(baseImage: createBlankImage())
-        #expect(vm.shownTextOptions.fontSize == 24)
+        #expect(vm.shownStyle.fontSize == 24)
 
         let text = vm.makeTextAnnotation(rect: CGRect(x: 0, y: 0, width: 120, height: 40))
         vm.addAnnotation(text)
@@ -310,7 +310,7 @@ struct EditorViewModelTests {
         #expect(edited.type == .text(rect: CGRect(x: 0, y: 0, width: 120, height: 40), text: "", fontSize: 48))
         #expect(edited.textFill == .yellow)
         #expect(edited.textBorder)
-        #expect(vm.shownTextOptions.fontSize == 48)
+        #expect(vm.shownStyle.fontSize == 48)
 
         vm.undo()
         #expect(!vm.annotations[0].textBorder)
@@ -335,33 +335,27 @@ struct EditorViewModelTests {
 
     // MARK: Build 6 review fixes
 
-    @Test("After drawing, picking for the next mark leaves the one just drawn as it was")
+    @Test("After drawing, options change the mark just drawn and the next one, until it is let go")
     @MainActor
-    func testPickingAfterDrawingLeavesTheNewMark() {
+    func testPickingAfterDrawingChangesTheNewMark() {
         let vm = EditorViewModel(baseImage: createBlankImage())
         vm.activeTool = .arrow
         let arrow = AnnotationItem(type: .arrow(start: .zero, end: CGPoint(x: 50, y: 50)), color: .red)
         vm.addAnnotation(arrow)
-        #expect(vm.selectedAnnotationID == arrow.id, "a new mark is still selected, for Delete")
+        #expect(vm.selectedAnnotationID == arrow.id)
 
         vm.pickColour(.green)
-        #expect(vm.annotations[0].color == .red)
+        #expect(vm.annotations[0].color == .green)
         #expect(vm.selectedColor == .green)
-        #expect(!vm.canUndo || vm.undoManager.undoActionName != "Update Annotation")
+        vm.undo()
+        #expect(vm.annotations == [arrow], "one undo step undid only the recolour")
 
-        // The same for the last text box and the text options.
+        // Another tool lets go of it.
         vm.activeTool = .text
-        let text = vm.makeTextAnnotation(rect: CGRect(x: 0, y: 0, width: 300, height: 40))
-        vm.addAnnotation(text)
-        vm.setTextFontSize(72)
-        vm.setTextFill(.yellow)
-        vm.setTextBorder(true)
-        #expect(vm.annotations[1] == text)
-        let next = vm.makeTextAnnotation(rect: .zero)
-        #expect(next.type == .text(rect: .zero, text: "", fontSize: 72))
-        #expect(next.textFill == .yellow)
-        #expect(next.textBorder)
-        #expect(next.color == .green)
+        #expect(vm.selectedAnnotationID == nil)
+        vm.pickColour(.blue)
+        #expect(vm.annotations == [arrow])
+        #expect(vm.makeTextAnnotation(rect: .zero).color == .blue)
     }
 
     @Test("Options picked while typing apply to the box being typed into")
@@ -444,5 +438,142 @@ struct EditorViewModelTests {
         // Moving keeps the press offset.
         vm.resizeAnnotationLive(from: text, handle: .bottomRight, press: press, to: CGPoint(x: press.x + 20, y: press.y))
         #expect(vm.annotations[0].editFrame?.maxX == corner.x + 20)
+    }
+
+    // MARK: Drawing with the pointer
+
+    @MainActor
+    private func drag(_ vm: EditorViewModel, _ a: (CGFloat, CGFloat), _ b: (CGFloat, CGFloat), _ modifiers: CaptureModifiers = []) {
+        let start = CGPoint(x: a.0, y: a.1), end = CGPoint(x: b.0, y: b.1)
+        vm.pointerPressed(at: start, modifiers: modifiers)
+        vm.pointerDragged(to: end, modifiers: modifiers)
+        vm.pointerReleased(at: end, modifiers: modifiers)
+    }
+
+    @Test("The mark just drawn is adjusted in place, and a press elsewhere draws the next")
+    @MainActor
+    func testDrawAdjustAndDrawAgain() {
+        let vm = EditorViewModel(baseImage: createBlankImage(width: 800))
+        vm.activeTool = .rectangle
+        drag(vm, (20, 20), (120, 120))
+        #expect(vm.annotations.count == 1)
+        drag(vm, (120, 120), (150, 130))
+        #expect(vm.annotations[0].boundingBox == CGRect(x: 20, y: 20, width: 130, height: 110))
+        drag(vm, (20, 60), (30, 60))
+        #expect(vm.annotations[0].boundingBox.minX == 30)
+        #expect(vm.annotations.count == 1)
+
+        drag(vm, (60, 60), (100, 100))
+        #expect(vm.annotations.count == 2, "inside an outline there is room to draw")
+        #expect(vm.selectedAnnotationID == vm.annotations[1].id)
+        vm.undo()
+        vm.undo()
+        #expect(vm.annotations[0].boundingBox.minX == 20)
+    }
+
+    @Test("A stray click draws nothing and leaves nothing to undo")
+    @MainActor
+    func testStrayClick() {
+        let vm = EditorViewModel(baseImage: createBlankImage())
+        vm.activeTool = .pen
+        drag(vm, (10, 10), (11, 11))
+        #expect(vm.annotations.isEmpty)
+        #expect(!vm.canUndo)
+        #expect(vm.draft == nil)
+    }
+
+    @Test("Turning is one undo step")
+    @MainActor
+    func testTurning() {
+        let vm = EditorViewModel(baseImage: createBlankImage(width: 800))
+        vm.activeTool = .rectangle
+        drag(vm, (200, 60), (400, 160))
+        drag(vm, (300, 32), (500, 112))
+        #expect(abs(vm.annotations[0].rotation - .pi / 2) < 0.001)
+        #expect(vm.undoManager.undoActionName == "Turn Annotation")
+        vm.undo()
+        #expect(vm.annotations[0].rotation == 0)
+    }
+
+    @Test("One slider drag is one undo, and the next is another")
+    @MainActor
+    func testStyleGroups() {
+        let vm = EditorViewModel(baseImage: createBlankImage())
+        vm.activeTool = .line
+        drag(vm, (10, 10), (90, 90))
+        for width: CGFloat in [5, 6, 7] { vm.setStyle(group: "first") { $0.width = width } }
+        for width: CGFloat in [8, 9] { vm.setStyle(group: "second") { $0.width = width } }
+        vm.undo()
+        #expect(vm.annotations[0].strokeWidth == 7)
+        vm.undo()
+        #expect(vm.annotations[0].strokeWidth == 4)
+        vm.redo()
+        #expect(vm.annotations[0].strokeWidth == 7)
+    }
+
+    @Test("Undoing a deleted step gives the others their numbers back")
+    @MainActor
+    func testDeletedStepKeepsItsPlace() {
+        let vm = EditorViewModel(baseImage: createBlankImage(width: 800))
+        vm.activeTool = .step
+        for x: CGFloat in [50, 150, 250] { drag(vm, (x, 50), (x, 50)) }
+        let second = vm.annotations[1].id
+        vm.deleteAnnotation(id: second)
+        #expect(vm.annotations.stepNumber(of: vm.annotations[1].id) == 2)
+        vm.undo()
+        #expect(vm.annotations.stepNumber(of: second) == 2)
+    }
+
+    @Test("Undo and redo carry on from the capture screen")
+    @MainActor
+    func testHistoryFromTheCaptureScreen() {
+        let a = AnnotationItem.step(at: CGPoint(x: 10, y: 10), style: MarkStyle())
+        let b = AnnotationItem.step(at: CGPoint(x: 50, y: 10), style: MarkStyle())
+        let c = AnnotationItem.step(at: CGPoint(x: 90, y: 10), style: MarkStyle())
+        // Drew a, b, c and undid c.
+        let history = MarkHistory(marks: [a, b], undo: [[], [a]], redo: [[a, b, c]])
+        let vm = EditorViewModel(baseImage: createBlankImage(), history: history)
+        #expect(vm.annotations == [a, b])
+        vm.redo()
+        #expect(vm.annotations == [a, b, c])
+        #expect(!vm.canRedo)
+        vm.undo()
+        vm.undo()
+        #expect(vm.annotations == [a])
+        vm.undo()
+        #expect(vm.annotations.isEmpty)
+        #expect(!vm.canUndo)
+    }
+
+    @Test("Text opens again on a double-click, and clearing it removes it")
+    @MainActor
+    func testEditingTextAgain() {
+        let vm = EditorViewModel(baseImage: createBlankImage(width: 800))
+        vm.activeTool = .text
+        drag(vm, (50, 50), (50, 50))
+        vm.editingText = "Hi"
+        vm.commitTextEditing()
+        vm.activeTool = .select
+        vm.selectedAnnotationID = nil
+        #expect(vm.editText(at: CGPoint(x: 55, y: 55)))
+        #expect(vm.editingText == "Hi")
+        vm.editingText = ""
+        vm.commitTextEditing()
+        #expect(vm.annotations.isEmpty)
+    }
+
+    @Test("[ and ] change what the tool calls its size; text sizes step only for text")
+    @MainActor
+    func testSizeKeys() {
+        let vm = EditorViewModel(baseImage: createBlankImage())
+        vm.activeTool = .select
+        #expect(!vm.changeSize(larger: true))
+        vm.activeTool = .blur
+        #expect(vm.changeSize(larger: true))
+        #expect(vm.nextStyle.extras.strength == 7)
+        #expect(!vm.stepTextSize(larger: true))
+        vm.activeTool = .text
+        #expect(vm.stepTextSize(larger: true))
+        #expect(vm.nextStyle.fontSize == 26)
     }
 }

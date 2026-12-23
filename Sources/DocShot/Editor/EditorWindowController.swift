@@ -19,7 +19,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
             closeEditor()
         }
         
-        let vm = EditorViewModel(baseImage: baseImage, captureID: captureID, state: state)
+        let vm = EditorViewModel(baseImage: baseImage, captureID: captureID, state: state, style: .remembered())
         self.viewModel = vm
         
         let editorView = EditorView(viewModel: vm) { [weak self] in
@@ -36,8 +36,8 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         let maxWidth = screenFrame.width * 0.85
         let maxHeight = screenFrame.height * 0.85
         
-        let targetWidth = min(max(imageWidth + 40, 750), maxWidth)
-        let targetHeight = min(max(imageHeight + 100, 550), maxHeight)
+        let targetWidth = min(max(imageWidth + 40, 900), maxWidth)
+        let targetHeight = min(max(imageHeight + 140, 580), maxHeight)
         
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: targetWidth, height: targetHeight),
@@ -72,6 +72,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         // Captures keeps the marks, whichever way the editor closed (plan 4.5: Discard keeps
         // the capture in the cache while history is on).
         if let viewModel {
+            viewModel.nextStyle.remember()
             let state = viewModel.captureState
             if let id = viewModel.captureID {
                 ClipboardHistoryController.shared.updateCaptureState(id, state)

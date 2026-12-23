@@ -225,8 +225,6 @@ public struct TextFace: Equatable, Sendable {
 /// How a text box is laid out, shared by the canvas and the export so the two match.
 public enum TextBoxLayout {
     public static let defaultFontSize: CGFloat = 24
-    /// The sizes offered in the editor's text options.
-    public static let fontSizes: [CGFloat] = [16, 24, 36, 48, 72]
 
     public static func font(size: CGFloat, face: TextFace = TextFace()) -> NSFont {
         let upright = NSFont.systemFont(ofSize: size, weight: face.bold ? .bold : .regular)

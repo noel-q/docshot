@@ -13,6 +13,8 @@ public struct EditorView: View {
     @State private var outputStatus: String?
     @State private var exportIssue: String?
     @State private var keyMonitor: Any?
+    /// Which of the selected mark's colours the open picker sets.
+    @State private var openPicker: MarkColour?
     /// Escape on the discard prompt; removed when the prompt ends or the editor goes away.
     @State private var discardEscapeMonitor: Any?
     
@@ -25,10 +27,8 @@ public struct EditorView: View {
         VStack(spacing: 0) {
             toolbar
             QuietRule()
-            if showsTextOptions {
-                TextOptionsBar(viewModel: viewModel)
-                QuietRule()
-            }
+            optionsRow
+            QuietRule()
             // The image sits on the canvas, the bars on surface (image editor in Quiet).
             CanvasView(viewModel: viewModel)
                 .padding(Quiet.Space.s6)
@@ -36,7 +36,7 @@ public struct EditorView: View {
             QuietRule()
             actionBar
         }
-        .frame(minWidth: 700, minHeight: 500)
+        .frame(minWidth: 780, minHeight: 500)
         // Behind the see-through rules, so they blend as `line` should.
         .background(Quiet.surface)
         .onAppear { installKeyMonitor() }
@@ -52,17 +52,11 @@ public struct EditorView: View {
 
     // MARK: Toolbar
 
-    /// Tools, colours, widths, then undo, redo and delete. Selection is neutral: `selection`
+    /// Tools, then undo, redo and delete. Selection is neutral: `selection`
     /// behind, `ink` in front; the accent stays for Copy.
     private var toolbar: some View {
         HStack(spacing: Quiet.Space.s3) {
-            AnnotationStyleBar(
-                activeTool: $viewModel.activeTool,
-                // Picking a colour also recolours the selected mark.
-                color: Binding(get: { viewModel.selectedColor }, set: { viewModel.pickColour($0) }),
-                width: $viewModel.selectedStrokeWidth,
-                showsToolKeys: true
-            )
+            MarkToolButtons(tools: AnnotationTool.editorTools, activeTool: viewModel.activeTool) { choose($0) }
 
             Spacer(minLength: 0)
 
@@ -85,10 +79,37 @@ public struct EditorView: View {
         .background(Quiet.surface)
     }
 
-    /// Text options appear only while they apply: the text tool, or a text box selected with
-    /// the select tool.
-    private var showsTextOptions: Bool {
-        viewModel.activeTool == .text || viewModel.styledTextAnnotation != nil
+    /// The options of the selected mark, or of the active tool. Always there, so choosing a tool
+    /// never moves the picture; it scrolls sideways in a narrow window.
+    private var optionsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            MarkOptionsRow(
+                tool: viewModel.styledTool,
+                style: viewModel.shownStyle,
+                openPicker: $openPicker,
+                usesPopover: true,
+                change: { viewModel.setStyle(group: $0, $1) },
+                pickFromScreen: { pickFromScreen($0) }
+            )
+            .padding(.horizontal, Quiet.Space.s4)
+        }
+        .background(Quiet.surface)
+        .onChange(of: viewModel.styledTool) { openPicker = nil }
+    }
+
+    /// The eyedropper is not a mode here: macOS's own magnifier picks the colour.
+    private func choose(_ tool: AnnotationTool) {
+        if tool == .eyedropper {
+            pickFromScreen(.main)
+        } else {
+            viewModel.activeTool = tool
+        }
+    }
+
+    private func pickFromScreen(_ target: MarkColour) {
+        ScreenColourPicker.pick { [viewModel] colour in
+            viewModel.setStyle { target.set(colour, in: &$0) }
+        }
     }
 
     // MARK: Action bar
@@ -191,17 +212,30 @@ public struct EditorView: View {
                 return event
             }
 
+            let flags = event.modifierFlags
+            if let larger = EditorKeyCommand.textSizeStep(
+                characters: event.charactersIgnoringModifiers,
+                hasCommand: flags.contains(.command), hasShift: flags.contains(.shift)
+            ), viewModel.stepTextSize(larger: larger) {
+                return nil
+            }
+
             let command = EditorKeyCommand.resolve(
                 characters: event.charactersIgnoringModifiers,
                 keyCode: event.keyCode,
-                hasCommandModifiers: !event.modifierFlags.intersection([.command, .option, .control]).isEmpty,
-                isEditingText: window.firstResponder is NSText
+                hasCommandModifiers: !flags.intersection([.command, .option, .control]).isEmpty,
+                isEditingText: window.firstResponder is NSText,
+                hasShift: flags.contains(.shift)
             )
 
             switch command {
             case .selectTool(let tool):
-                viewModel.activeTool = tool
+                choose(tool)
                 return nil
+            case .changeSize(let larger):
+                return viewModel.changeSize(larger: larger) ? nil : event
+            case .nudge(let dx, let dy):
+                return viewModel.nudgeSelected(dx: dx, dy: dy) ? nil : event
             case .copyAndClose:
                 performCopy(closeOnSuccess: true)
                 return nil
@@ -235,6 +269,12 @@ public struct EditorView: View {
         if viewModel.editingTextID != nil {
             viewModel.commitTextEditing()
             EditorWindowController.shared.currentWindow?.makeFirstResponder(nil)
+            return
+        }
+        // Escape lets go of the mark just drawn before it means closing.
+        if viewModel.activeTool != .select, viewModel.selectedAnnotationID != nil,
+           NSApp.currentEvent?.type == .keyDown {
+            viewModel.selectedAnnotationID = nil
             return
         }
         guard viewModel.hasMarks, let window = EditorWindowController.shared.currentWindow else {
@@ -371,14 +411,14 @@ struct EditorIconButton: View {
     }
 }
 
-/// The annotation tools, colours and line widths, shared by the image and video editors.
-/// Selection is neutral: `selection` behind, `ink` in front, an `ink` ring round the colour.
+/// The video editor's annotation tools, colours and line widths; the image editor's are in
+/// MarkToolbar, and use the same colours. Selection is neutral: `selection` behind, `ink` in front, an `ink` ring round the colour.
 /// The annotation colours are the picture's colours, not the interface's.
 struct AnnotationStyleBar: View {
     @Binding var activeTool: AnnotationTool
     @Binding var color: CodableColor
     @Binding var width: CGFloat
-    /// The image editor has a key for each tool; the video editor does not.
+    /// The video editor has no keys for its tools.
     var showsToolKeys: Bool
 
     static let colours: [CodableColor] = [.red, .green, .blue, .yellow, .orange, .white, .black]
@@ -472,120 +512,6 @@ struct AnnotationStyleBar: View {
         case .black: return "Black"
         default: return "Colour"
         }
-    }
-}
-
-/// Text size, fill and border, shown under the toolbar while the text tool is active or a
-/// text box is selected with the select tool. It edits that text box, or the one being typed
-/// into (one undo step each), and sets the options for the next one. The text colour is the
-/// toolbar's colour.
-struct TextOptionsBar: View {
-    @ObservedObject var viewModel: EditorViewModel
-
-    var body: some View {
-        let shown = viewModel.shownTextOptions
-        HStack(spacing: Quiet.Space.s3) {
-            HStack(spacing: Quiet.Space.s1) {
-                caption("Size")
-                ForEach(Array(TextBoxLayout.fontSizes.enumerated()), id: \.offset) { index, size in
-                    let isSelected = shown.fontSize == size
-                    Button {
-                        viewModel.setTextFontSize(size)
-                    } label: {
-                        Text("A")
-                            .font(.system(size: 12 + CGFloat(index) * 2, weight: .semibold))
-                            .foregroundStyle(isSelected ? Quiet.ink : Quiet.inkMuted)
-                            .frame(width: Quiet.Space.s6, height: Quiet.Space.s6)
-                            .background(
-                                RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
-                                    .fill(isSelected ? Quiet.selection : Color.clear)
-                            )
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .help("Text size \(Int(size))")
-                    .accessibilityLabel("Text size \(Int(size))")
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
-                }
-            }
-
-            QuietRule(vertical: true)
-
-            HStack(spacing: Quiet.Space.s2) {
-                caption("Fill")
-                fillSwatch(nil, isSelected: shown.fill == nil)
-                ForEach(AnnotationStyleBar.colours.indices, id: \.self) { index in
-                    let colour = AnnotationStyleBar.colours[index]
-                    fillSwatch(colour, isSelected: shown.fill == colour)
-                }
-            }
-
-            QuietRule(vertical: true)
-
-            Button {
-                viewModel.setTextBorder(!shown.border)
-            } label: {
-                HStack(spacing: Quiet.Space.s1) {
-                    Image(systemName: "square")
-                        .font(Quiet.Font.ui)
-                    Text("Border")
-                        .font(Quiet.Font.ui)
-                }
-                .foregroundStyle(shown.border ? Quiet.ink : Quiet.inkMuted)
-                .padding(.horizontal, Quiet.Space.s2)
-                .frame(height: Quiet.Space.s6)
-                .background(
-                    RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
-                        .fill(shown.border ? Quiet.selection : Color.clear)
-                )
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .help(shown.border ? "Remove the border" : "Add a border in the text colour")
-            .accessibilityLabel("Border")
-            .accessibilityAddTraits(shown.border ? .isSelected : [])
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Quiet.Space.s4)
-        .padding(.vertical, Quiet.Space.s2)
-        .background(Quiet.surface)
-    }
-
-    private func caption(_ text: String) -> some View {
-        Text(text)
-            .font(Quiet.Font.caption)
-            .foregroundStyle(Quiet.inkMuted)
-            .padding(.trailing, Quiet.Space.s1)
-    }
-
-    /// A fill colour, or none: an empty circle with a slash.
-    private func fillSwatch(_ colour: CodableColor?, isSelected: Bool) -> some View {
-        let name = colour.map { "Fill: \(AnnotationStyleBar.colourName($0))" } ?? "No fill"
-        return Button {
-            viewModel.setTextFill(colour)
-        } label: {
-            ZStack {
-                if let colour {
-                    Circle().fill(colour.swiftUIColor)
-                } else {
-                    Path { path in
-                        path.move(to: CGPoint(x: Quiet.Space.s4 * 0.85, y: Quiet.Space.s4 * 0.15))
-                        path.addLine(to: CGPoint(x: Quiet.Space.s4 * 0.15, y: Quiet.Space.s4 * 0.85))
-                    }
-                    .stroke(Quiet.inkMuted, lineWidth: 1.5)
-                }
-            }
-            .frame(width: Quiet.Space.s4, height: Quiet.Space.s4)
-            .overlay(Circle().strokeBorder(colour == nil ? Quiet.inkMuted : Quiet.line, lineWidth: 1))
-            .padding(Quiet.Space.s1)
-            .overlay(Circle().strokeBorder(isSelected ? Quiet.ink : Color.clear, lineWidth: 2))
-            .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(name)
-        .accessibilityLabel(name)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 

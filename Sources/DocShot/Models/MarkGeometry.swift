@@ -373,6 +373,15 @@ public enum MarkDrag: Equatable, Sendable {
         }
     }
 
+    /// What the press landed on, for the cursor.
+    public var pointerTarget: CanvasPointerTarget {
+        switch self {
+        case .move(_, let from): return .body(from.id)
+        case .turn(_, let from): return .handle(from.id, .turn)
+        case .resize(let handle, _, let from): return .handle(from.id, handle)
+        }
+    }
+
     /// The name of the undo step.
     public var actionName: String {
         switch self {

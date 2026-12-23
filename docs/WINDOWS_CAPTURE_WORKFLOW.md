@@ -196,7 +196,7 @@ PrtScn is only taken if it is free. If Snipping Tool or ShareX already has it, D
 ### Framework: Tauri, if it passes one test first
 
 **Result, 23 December:** the web view engine passed at about 50 to 60 ms, against 47 ms for native. Tauri stays. Mixed
-scaling is still untested. Figures: [overlay speed test](../windows/spikes/OverlayLatency/README.md).
+scaling is still untested. Figures: [overlay speed test](WINDOWS_OVERLAY_TEST.md).
 
 Tauri stays the plan. The risk has grown, though: the capture screen now holds the whole drawing canvas. PR 19's
 fallback, a native overlay beside a web editor, would mean **building and maintaining every drawing tool twice**.

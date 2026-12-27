@@ -1,4 +1,7 @@
 using System.Windows.Interop;
+using System.Windows.Threading;
+using DocShot.Core;
+using DocShot.Ui;
 using static DocShot.Desktop.Native;
 
 namespace DocShot.Desktop;
@@ -14,57 +17,67 @@ internal sealed class SystemWindow
     public SystemWindow() => source.AddHook((nint window, int message, nint w, nint l, ref bool handled) => { Message?.Invoke(message, w, l); return 0; });
 }
 
+/// <summary>How many of a card's keys DocShot holds. Those people type with are held for as short a time as possible.</summary>
+internal enum CardKeys { None, NotTyped, All }
+
 /// <summary>The keys DocShot answers to while other apps are in front.</summary>
 internal sealed class Shortcuts
 {
-    private const uint AltKey = 1, CtrlKey = 2, ShiftKey = 4, NoRepeat = 0x4000, PrintScreen = 0x2C;
-    private const int Fallback = 1, Print = 10, Card = 20;
-
-    /// <summary>The card's keys. They belong to DocShot only while the pointer is over a card, so the app in use keeps its own.</summary>
-    private static readonly (uint Modifiers, uint Key, CardAction Action)[] CardKeys =
-    [
-        (CtrlKey, 'C', CardAction.Copy), (CtrlKey, 'E', CardAction.Edit), (CtrlKey, 'P', CardAction.Pin),
-        (CtrlKey, 'S', CardAction.Save), (CtrlKey, 'R', CardAction.Again), (0, 0x1B, CardAction.Close),
-    ];
-    private static readonly (uint Modifiers, CaptureMode Mode)[] PrintKeys = [(0, CaptureMode.Region), (ShiftKey, CaptureMode.Edit), (CtrlKey, CaptureMode.Monitor)];
+    private const uint AltKey = 1, CtrlKey = 2, ShiftKey = 4, NoRepeat = 0x4000;
 
     private readonly nint window;
-    private readonly HashSet<int> held = [];
+    private readonly Dictionary<Command, Chord> held = [];
+    private readonly DispatcherTimer retry = new() { Interval = TimeSpan.FromSeconds(5) };
+    private Keymap keys = Keymap.Default;
+    private CardKeys card;
+    private bool paused;
 
-    public event Action<CaptureMode>? Capture;
-    public event Action<CardAction>? CardKey;
+    public event Action<Command>? Pressed;
+    /// <summary>A shortcut started or stopped working.</summary>
+    public event Action? Changed;
 
     public Shortcuts(SystemWindow window)
     {
         this.window = window.Handle;
-        window.Message += (message, id, _) =>
-        {
-            if (message != WM_HOTKEY) return;
-            if (id == Fallback) Capture?.Invoke(CaptureMode.Region);
-            else if (id >= Card) CardKey?.Invoke(CardKeys[id - Card].Action);
-            else Capture?.Invoke(PrintKeys[id - Print].Mode);
-        };
+        window.Message += (message, id, _) => { if (message == WM_HOTKEY && held.ContainsKey((Command)(int)id)) Pressed?.Invoke((Command)(int)id); };
+        // Another app may let go of one at any time, such as when ShareX closes.
+        retry.Tick += (_, _) => Hold();
+        retry.Start();
     }
 
-    private bool Hold(int id, uint modifiers, uint key) => held.Contains(id) || (RegisterHotKey(window, id, modifiers | NoRepeat, key) && held.Add(id));
-    private void Drop(int id) { if (held.Remove(id)) UnregisterHotKey(window, id); }
+    public Keymap Keys { set { keys = value; Hold(); } }
+    public CardKeys Card { set { if (card != value) { card = value; Hold(); } } }
+    /// <summary>Lets go of everything while someone chooses a shortcut, so pressing one only chooses it.</summary>
+    public bool Paused { set { paused = value; Hold(); } }
 
-    /// <summary>Always there, because another app often owns PrtScn.</summary>
-    public bool UseFallback() => Hold(Fallback, CtrlKey | ShiftKey | AltKey, 'S');
+    /// <summary>Whether another app has the shortcut, so it won't work.</summary>
+    public bool IsTaken(Command c) => !paused && keys[c] is not null && Keymap.About(c).Scope == Scope.Anywhere && !held.ContainsKey(c);
 
-    /// <summary>Takes PrtScn if it is free. The Shift and Ctrl versions are a bonus, so losing one of those doesn't matter.</summary>
-    public bool UsePrintScreen()
+    /// <summary>Whether Windows would give DocShot this one now.</summary>
+    public bool IsFree(Chord chord)
     {
-        if (!Hold(Print, 0, PrintScreen)) return false;
-        for (var i = 1; i < PrintKeys.Length; i++) Hold(Print + i, PrintKeys[i].Modifiers, PrintScreen);
+        const int trial = 9999;
+        if (held.ContainsValue(chord)) return true;
+        if (!Register(trial, chord)) return false;
+        UnregisterHotKey(window, trial);
         return true;
     }
 
-    public void LeavePrintScreen() { for (var i = 0; i < PrintKeys.Length; i++) Drop(Print + i); }
-
-    public void OverCard(bool over)
+    private bool Wanted(Keymap.Entry e, Chord chord) => !paused && e.Scope switch
     {
-        for (var i = 0; i < CardKeys.Length; i++)
-            if (over) Hold(Card + i, CardKeys[i].Modifiers, CardKeys[i].Key); else Drop(Card + i);
+        Scope.Anywhere => true, Scope.Card => card == CardKeys.All || (card == CardKeys.NotTyped && !chord.Types), _ => false,
+    };
+
+    private bool Register(int id, Chord chord) =>
+        KeyNames.CodeOf(chord.Key) is { } code && RegisterHotKey(window, id, (chord.Ctrl ? CtrlKey : 0) | (chord.Shift ? ShiftKey : 0) | (chord.Alt ? AltKey : 0) | NoRepeat, code);
+
+    private void Hold()
+    {
+        var changed = false;
+        foreach (var (command, chord) in held.ToList())
+            if (keys[command] != chord || !Wanted(Keymap.About(command), chord)) { UnregisterHotKey(window, (int)command); held.Remove(command); changed = true; }
+        foreach (var e in Keymap.All)
+            if (keys[e.Command] is { } chord && !held.ContainsKey(e.Command) && Wanted(e, chord) && Register((int)e.Command, chord)) { held[e.Command] = chord; changed = true; }
+        if (changed) Changed?.Invoke();
     }
 }

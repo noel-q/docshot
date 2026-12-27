@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using DocShot.Core;
 using DocShot.Desktop;
 
 namespace DocShot.Ui;
@@ -12,11 +13,11 @@ internal sealed class PreviewCard : Grid
 {
     public const double PictureWidth = 306, PictureHeight = 180;
 
-    private static readonly (CardAction Action, string Name, string Title, string Key, string Icon)[] Buttons =
+    private static readonly (CardAction Action, string Name, string Title, Command Command, string Icon)[] Buttons =
     [
-        (CardAction.Copy, "Copy", "Copy to the clipboard", "Ctrl+C", Icon.Copy), (CardAction.Edit, "Edit", "Change the drawings", "Ctrl+E", Icon.Edit),
-        (CardAction.Pin, "Pin", "Keep on top of other windows", "Ctrl+P", Icon.Pin), (CardAction.Save, "Save", "Save as a file", "Ctrl+S", Icon.Save),
-        (CardAction.Again, "Recapture", "Choose the region again and keep your drawings", "Ctrl+R", Icon.Again),
+        (CardAction.Copy, "Copy", "Copy to the clipboard", Command.CardCopy, Icon.Copy), (CardAction.Edit, "Edit", "Change the drawings", Command.CardEdit, Icon.Edit),
+        (CardAction.Pin, "Pin", "Keep on top of other windows", Command.CardPin, Icon.Pin), (CardAction.Save, "Save", "Save as a file", Command.CardSave, Icon.Save),
+        (CardAction.Again, "Recapture", "Choose the region again and keep your drawings", Command.CardAgain, Icon.Again),
     ];
 
     private readonly Settings settings;
@@ -25,6 +26,7 @@ internal sealed class PreviewCard : Grid
     private readonly TextBlock status = Make.Text("");
     private readonly DispatcherTimer timer = new();
     private readonly Border edge;
+    private readonly List<Action<Keymap, CardKeys>> labels = [];
     private bool safe;
 
     /// <summary><c>held</c> keeps the card up, such as while its settings are open.</summary>
@@ -38,17 +40,27 @@ internal sealed class PreviewCard : Grid
 
         status.HorizontalAlignment = HorizontalAlignment.Left;
         status.Paint(TextBlock.ForegroundProperty, "ink-muted");
+        var close = new Btn("Close", new Icon(Icon.Close), b => press(CardAction.Close, b)) { Width = 24, Height = 24 };
+        labels.Add((keys, _) => close.ToolTip = keys.Titled("Close", Command.CardClose));
         var tools = Make.Row(2,
             new Btn("Settings", new Icon(Icon.Settings), b => press(CardAction.Settings, b)) { Width = 24, Height = 24 },
-            new Btn("Close (Esc)", new Icon(Icon.Close), b => press(CardAction.Close, b)) { Width = 24, Height = 24 });
+            close);
         DockPanel.SetDock(tools, Dock.Right);
 
         var row = new Grid();
-        foreach (var (action, name, title, key, icon) in Buttons)
+        foreach (var (action, name, title, command, icon) in Buttons)
         {
             if (row.Children.Count > 0) row.ColumnDefinitions.Add(new() { Width = new(2) });
             row.ColumnDefinitions.Add(new());
-            var b = new Btn($"{title} ({key})", Make.Column(3, new Icon(icon), Make.Text(name, 11, 14.3), Make.KeyName(key)), at => press(action, at)) { Height = 56 };
+            var key = Make.KeyName("");
+            var b = new Btn(title, Make.Column(3, new Icon(icon), Make.Text(name, 11, 14.3), key), at => press(action, at)) { Height = 56 };
+            labels.Add((keys, held) =>
+            {
+                key.Text = keys.Label(command);
+                b.ToolTip = keys.Titled(title, command);
+                // Lit while pressing it would work, as a key without Ctrl only does for a moment.
+                key.Paint(TextBlock.ForegroundProperty, keys[command] is { } k && (held == CardKeys.All || (held == CardKeys.NotTyped && !k.Types)) ? "ink" : "ink-faint");
+            });
             SetColumn(b, row.ColumnDefinitions.Count - 1);
             row.Children.Add(b);
         }
@@ -63,6 +75,9 @@ internal sealed class PreviewCard : Grid
             if (IsVisible && !held() && !IsMouseOver && !Paused) press(CardAction.Close, this); else Wait();
         };
     }
+
+    /// <summary>Shows the shortcuts, and which of them would work now.</summary>
+    public void Relabel(CardKeys held) { foreach (var l in labels) l(settings.Keys, held); }
 
     /// <summary>Set while the capture screen covers the cards.</summary>
     public bool Paused { get; set; }
@@ -103,10 +118,14 @@ internal sealed class CardsWindow : OwnWindow
     private readonly Settings settings;
     private Core.Box corner;
     private bool over, capturing;
+    private CardKeys held;
+    private Core.Pt lastPointer;
+    private readonly DispatcherTimer still = new() { Interval = TimeSpan.FromSeconds(4) };
 
     public event Action<string, CardAction>? Act;
+    public event Action? OpenSettings;
     /// <summary>The card's keys work only while the pointer is on it, so the app in use keeps its own.</summary>
-    public event Action<bool>? Hovered;
+    public event Action<CardKeys>? Hovered;
 
     public CardsWindow(Settings settings) : base(takesKeyboard: false, seeThrough: true)
     {
@@ -118,14 +137,40 @@ internal sealed class CardsWindow : OwnWindow
         popover = new(root);
         stack.MouseEnter += (_, _) => Hover(true);
         stack.MouseLeave += (_, _) => Hover(false);
+        // A key without Ctrl or Alt is one people type with, and the app in use still has the keyboard. So it is only taken for
+        // a few seconds after the pointer moves over a card, and never because a card appeared under a pointer at rest.
+        stack.MouseMove += (_, _) =>
+        {
+            var p = Desktop.Screen.Cursor;
+            if (!over || p == lastPointer) return;
+            lastPointer = p;
+            still.Stop();
+            still.Start();
+            Hold(CardKeys.All);
+        };
+        still.Tick += (_, _) => { still.Stop(); if (over) Hold(CardKeys.NotTyped); };
         settings.Changed += Restart;
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(Fit);
     }
 
     private void Hover(bool now)
     {
-        if (now != over) { over = now; Hovered?.Invoke(now); }
+        if (now != over)
+        {
+            over = now;
+            still.Stop();
+            lastPointer = Desktop.Screen.Cursor;
+            Hold(now ? CardKeys.NotTyped : CardKeys.None);
+        }
         Mark();
+    }
+
+    private void Hold(CardKeys keys)
+    {
+        if (keys == held) return;
+        held = keys;
+        Hovered?.Invoke(keys);
+        foreach (var c in cards.Values) c.Relabel(keys);
     }
 
     private void Mark()
@@ -140,6 +185,7 @@ internal sealed class CardsWindow : OwnWindow
         var card = new PreviewCard(image, width, height, settings, () => popover.Open, (action, from) => Press(id, action, from)) { Paused = capturing };
         card.MouseEnter += (_, _) => Mark();
         cards[id] = card;
+        card.Relabel(held);
         stack.With(card, 8);
         Fit();
     }
@@ -171,12 +217,12 @@ internal sealed class CardsWindow : OwnWindow
 
     private void Press(string id, CardAction action, FrameworkElement from)
     {
-        if (action == CardAction.Settings) popover.Toggle(from, () => new SettingsPanel(settings));
+        if (action == CardAction.Settings) popover.Toggle(from, () => new SettingsPanel(settings, () => { popover.Close(); OpenSettings?.Invoke(); }));
         else Act?.Invoke(id, action);
     }
 
     /// <summary>Gives every card its full time again.</summary>
-    private void Restart() { foreach (var c in cards.Values) c.Wait(); }
+    private void Restart() { foreach (var c in cards.Values) { c.Wait(); c.Relabel(held); } }
 
     public bool Capturing
     {

@@ -11,10 +11,10 @@ public abstract class SessionTest
     protected static readonly Mods Shift = new(Shift: true), Ctrl = new(Ctrl: true), Alt = new(Alt: true), CtrlShift = new(true, true);
     protected static Pt At(double x, double y) => new(x, y);
 
-    protected static CaptureSession Start(bool keep = false, Box[]? windows = null, IReadOnlyList<Mark>? previous = null) => new(new()
+    protected static CaptureSession Start(bool keep = false, Box[]? windows = null, IReadOnlyList<Mark>? previous = null, Keymap? keys = null) => new(new()
     {
         Desktop = Desktop, Monitors = [Left, Right], Windows = windows ?? [Front, Back], KeepRegion = keep, Pointer = At(3000, 500),
-        Measure = (text, style) => new(text.Length * style.TextSize, style.TextSize), Previous = previous ?? [],
+        Measure = (text, style) => new(text.Length * style.TextSize, style.TextSize), Previous = previous ?? [], Keys = keys ?? Keymap.Default,
     });
 
     protected static void Drag(CaptureSession s, Pt a, Pt b, Mods mods = default) { s.Press(a, mods); s.Move(b, mods); s.Release(b, mods); }
@@ -338,17 +338,17 @@ public class RotationTests : SessionTest
     {
         var s = Start(); s.Key("t"); s.Press(At(500, 500)); s.FinishText("Hello");
         var turn = MarkHandles(s.Marks[0])[0].At; Drag(s, turn, At(turn.X + 60, turn.Y + 20));
-        var before = Corners(s.Marks[0])[0]; s.Key(">", CtrlShift); Near(Corners(s.Marks[0])[0], before);
+        var before = Corners(s.Marks[0])[0]; s.Key(".", CtrlShift); Near(Corners(s.Marks[0])[0], before);
     }
     [Fact] public void Ctrl_with_angle_brackets_steps_through_the_sizes_in_Word_for_text_only()
     {
-        var s = Start(); s.Key("r"); Assert.False(s.Key(">", CtrlShift));
+        var s = Start(); s.Key("r"); Assert.False(s.Key(".", CtrlShift));
         s.Key("t"); s.Press(At(50, 50)); s.FinishText("Hi");
         double Size() => s.Marks[0].Style.TextSize;
-        s.Key(">", CtrlShift); Assert.Equal(28, Size());
+        s.Key(".", CtrlShift); Assert.Equal(28, Size());
         s.Key(".", Ctrl); Assert.Equal(36, Size());
-        s.Key("<", CtrlShift); s.Key(",", Ctrl); Assert.Equal(26, Size());
-        for (var i = 0; i < 40; i++) s.Key(">", Ctrl);
+        s.Key(",", CtrlShift); s.Key(",", Ctrl); Assert.Equal(26, Size());
+        for (var i = 0; i < 40; i++) s.Key(".", Ctrl);
         Assert.Equal(120, Size());
     }
 }

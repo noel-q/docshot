@@ -34,10 +34,12 @@ internal static class Theme
         SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == UserPreferenceCategory.General) Application.Current.Dispatcher.BeginInvoke(() => Load()); };
     }
 
+    public static bool IsDark { get; private set; }
+
     public static void Load(bool? dark = null)
     {
-        var isDark = dark ?? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
-        foreach (var (name, inDark, inLight) in Tokens) Application.Current.Resources[name] = Solid(isDark ? inDark : inLight);
+        IsDark = dark ?? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
+        foreach (var (name, inDark, inLight) in Tokens) Application.Current.Resources[name] = Solid(IsDark ? inDark : inLight);
     }
 
     public static Brush Get(string token) => (Brush)Application.Current.Resources[token];

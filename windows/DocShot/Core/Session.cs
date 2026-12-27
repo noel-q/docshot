@@ -28,6 +28,7 @@ public sealed record Setup
     public required Func<string, Style, Extent> Measure { get; init; }
     /// <summary>Marks from the capture before, for <c>BringBack</c>.</summary>
     public IReadOnlyList<Mark> Previous { get; init; } = [];
+    public Keymap Keys { get; init; } = Keymap.Default;
 }
 
 /// <summary>Everything drawn so far with its undo history, so a finished capture can be opened again.</summary>
@@ -39,12 +40,6 @@ public sealed record Snapshot(IReadOnlyList<Mark> Marks, IReadOnlyList<IReadOnly
 /// </summary>
 public sealed class CaptureSession
 {
-    public static readonly IReadOnlyDictionary<string, Tool> ToolKeys = new Dictionary<string, Tool>
-    {
-        ["v"] = Tool.Select, ["r"] = Tool.Rectangle, ["o"] = Tool.Ellipse, ["e"] = Tool.Ellipse, ["a"] = Tool.Arrow, ["l"] = Tool.Line, ["f"] = Tool.Pen,
-        ["t"] = Tool.Text, ["n"] = Tool.Step, ["h"] = Tool.Highlight, ["x"] = Tool.Redact, ["b"] = Tool.Blur, ["p"] = Tool.Pixelate, ["i"] = Tool.Eyedropper,
-    };
-
     /// <summary>A press that moves less than this is a click.</summary>
     private const double Click = 5;
     private const double Grab = 8;
@@ -220,43 +215,40 @@ public sealed class CaptureSession
     public bool Key(string key, Mods mods = default)
     {
         if (Outcome is not null || TypingAt is not null) return false;
-        var k = key.Length == 1 ? key.ToLowerInvariant() : key;
-        if (mods.Ctrl)
+        // Esc and the arrow keys can't be changed, so there is always a way out.
+        if (key == "Escape") { Escape(); return true; }
+        var chord = Chord.Of(key, mods);
+        if (chord.IsArrow && !mods.Ctrl && !mods.Alt)
         {
-            switch (k)
-            {
-                // Word's keys are Ctrl+Shift+> and Ctrl+Shift+<. They work without Shift too.
-                case ">" or ".": return ResizeText(1);
-                case "<" or ",": return ResizeText(-1);
-                case "z": if (mods.Shift) Redo(); else Undo(); return true;
-                case "y": Redo(); return true;
-                case "c": return Finish(FinishAction.Copy);
-                case "s": return Finish(FinishAction.Save);
-                case "p": return Finish(FinishAction.Pin);
-            }
-            return false;
+            var step = mods.Shift ? 10 : 1;
+            return key switch { "ArrowLeft" => Nudge(-step, 0), "ArrowRight" => Nudge(step, 0), "ArrowUp" => Nudge(0, -step), _ => Nudge(0, step) };
         }
-        if (mods.Alt) return false;
-        var step = mods.Shift ? 10 : 1;
-        switch (k)
+        return Setup.Keys.Find(Scope.Capture, chord) is { } command && Do(command);
+    }
+
+    public bool Do(Command command)
+    {
+        switch (command)
         {
-            case "Escape": Escape(); return true;
-            case "Enter": return Finish(FinishAction.Finish);
-            case "Tab": SetTool(Tool.Region); return true;
-            case " ": Region = Setup.Desktop; return Finish(FinishAction.Finish);
-            case "`": Region = ActiveMonitor; return Finish(FinishAction.Finish);
-            case "Delete" or "Backspace":
+            case Command.Finish: return Finish(FinishAction.Finish);
+            case Command.Copy: return Finish(FinishAction.Copy);
+            case Command.Save: return Finish(FinishAction.Save);
+            case Command.Pin: return Finish(FinishAction.Pin);
+            case Command.WholeDesktop: Region = Setup.Desktop; return Finish(FinishAction.Finish);
+            case Command.WholeMonitor: Region = ActiveMonitor; return Finish(FinishAction.Finish);
+            case Command.Undo: Undo(); return true;
+            case Command.Redo: Redo(); return true;
+            case Command.BringBack: BringBack(); return true;
+            case Command.Delete:
                 if (SelectedId is { } id) Remove(id);
                 else if (Region is not null) ClearRegion();
                 return true;
-            case "ArrowLeft": return Nudge(-step, 0);
-            case "ArrowRight": return Nudge(step, 0);
-            case "ArrowUp": return Nudge(0, -step);
-            case "ArrowDown": return Nudge(0, step);
-            case "[" or "]": return ResizeStyle(k == "]" ? 1 : -1);
-            case "g": BringBack(); return true;
+            case Command.Bigger: return ResizeStyle(1);
+            case Command.Smaller: return ResizeStyle(-1);
+            case Command.TextBigger: return ResizeText(1);
+            case Command.TextSmaller: return ResizeText(-1);
         }
-        if (!ToolKeys.TryGetValue(k, out var tool)) return false;
+        if (!Enum.TryParse<Tool>(command.ToString(), out var tool)) return false;
         SetTool(tool);
         return true;
     }

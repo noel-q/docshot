@@ -19,6 +19,7 @@ internal sealed class ColourPicker : StackPanel
     {
         public string? Value { get; init; }
         public bool AllowNone { get; init; }
+        public string PickTitle { get; init; } = "Pick from the screen";
         public required Action<string?, string?> Change { get; init; }
         /// <summary>Hands over to the eyedropper.</summary>
         public required Action Pick { get; init; }
@@ -92,7 +93,7 @@ internal sealed class ColourPicker : StackPanel
         var field = new Border { Height = 28, BorderThickness = new(1), CornerRadius = new(Theme.RadiusXs), Child = hex, Margin = new(0, 0, 8, 0) }
             .Paint(Border.BackgroundProperty, "control-surface").Paint(Border.BorderBrushProperty, "control-edge");
         hex.IsKeyboardFocusedChanged += (_, _) => field.Paint(Border.BorderBrushProperty, hex.IsKeyboardFocused ? "ember" : "control-edge");
-        var pick = new Btn("Pick from the screen (I)", new Icon(Icon.Dropper), _ => o.Pick()) { Width = 34, Height = 28 };
+        var pick = new Btn(o.PickTitle, new Icon(Icon.Dropper), _ => o.Pick()) { Width = 34, Height = 28 };
         DockPanel.SetDock(pick, Dock.Right);
         var row = new DockPanel { Children = { pick, field } };
 
@@ -141,15 +142,18 @@ internal sealed class ColourPicker : StackPanel
 /// <summary>The settings, for the panel that opens from the toolbar and from a card.</summary>
 internal sealed class SettingsPanel : StackPanel
 {
-    public SettingsPanel(Settings settings)
+    /// <summary>With <c>openAll</c> there is a way to the window with every setting.</summary>
+    public SettingsPanel(Settings settings, Action? openAll = null, bool reachable = false)
     {
-        var seconds = new LabelledSlider("Card stays for", (Settings.MinCardSeconds, Settings.MaxCardSeconds), 1, v => $"{v} s", (v, _) => { settings.CardSeconds = v; settings.Save(); }, fill: true);
+        var seconds = new LabelledSlider("Card stays for", (Settings.MinCardSeconds, Settings.MaxCardSeconds), 1, v => $"{v} s", (v, _) => { settings.CardSeconds = v; settings.Save(); }, fill: true, reachable);
         seconds.Show(settings.CardSeconds);
         void Show() => seconds.Visibility = settings.CardStays ? Visibility.Collapsed : Visibility.Visible;
         Show();
-        this.With(new Check("Copy to the clipboard automatically", settings.CopyAutomatically, on => { settings.CopyAutomatically = on; settings.Save(); }), 8)
-            .With(new Check("Keep the region open after selecting it", settings.KeepRegion, on => { settings.KeepRegion = on; settings.Save(); }), 8)
-            .With(new Check("Keep the card until I close it", settings.CardStays, on => { settings.CardStays = on; Show(); settings.Save(); }), 8)
+        this.With(new Check("Copy to the clipboard automatically", settings.CopyAutomatically, on => { settings.CopyAutomatically = on; settings.Save(); }, reachable), 8)
+            .With(new Check("Keep the region open after selecting it", settings.KeepRegion, on => { settings.KeepRegion = on; settings.Save(); }, reachable), 8)
+            .With(new Check("Keep the card until I close it", settings.CardStays, on => { settings.CardStays = on; Show(); settings.Save(); }, reachable), 8)
             .With(seconds, 8);
+        if (openAll is not null)
+            this.With(new Btn("Every setting, with shortcuts", Make.Text("All settings and shortcuts…"), _ => openAll()) { Height = 26, Padding = new(8, 0, 8, 0), Margin = new(-8, 0, 0, -4), HorizontalAlignment = HorizontalAlignment.Left }, 8);
     }
 }

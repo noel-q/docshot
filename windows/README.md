@@ -1,7 +1,7 @@
 # DocShot for Windows, in C#
 
 The same app as the Tauri version on `windows/capture-workflow`, rebuilt in C# and WPF so the two can be compared. It has
-the same features, look, keys and rules. [The comparison](../docs/WINDOWS_CSHARP_COMPARISON.md) has the measurements.
+the same features, look, usual keys and rules, and also lets every shortcut be changed. [The comparison](../docs/WINDOWS_CSHARP_COMPARISON.md) has the measurements.
 
 In development, for the two of us to use and test. Builds aren't signed.
 
@@ -22,9 +22,21 @@ DocShot lives in the system tray. Click its icon for a screenshot, or right-clic
 | Ctrl+PrtScn | Copy the monitor the pointer is on |
 | Ctrl+Shift+Alt+S | The same as PrtScn, for when another app has it |
 
-If ShareX or Snipping Tool already has PrtScn, DocShot leaves it alone. Close that app or change its shortcut, then tick
-**Use PrtScn** in the tray menu. Finishing a capture copies it to the clipboard; the settings on the card and the toolbar
-turn that off. DocShot makes no network calls.
+If ShareX or Snipping Tool already has PrtScn, DocShot leaves it alone, and takes it within a few seconds of that app letting
+go. Finishing a capture copies it to the clipboard, which can be turned off in settings. DocShot makes no network calls.
+
+### Settings and shortcuts
+
+Right-click the tray icon and choose **Settings**. Every shortcut can be changed, removed or put back: for taking a
+screenshot, on the capture screen and on the card.
+
+- A shortcut that something else in DocShot uses is moved only if you say so.
+- Ones that Windows needs are refused, and so are plain letters for taking a screenshot, as those would stop working in every
+  other app. Ones that would only be awkward, such as Ctrl+Q, are allowed after a warning.
+- If another app has a shortcut, settings says so.
+- The card can use a key by itself, such as C. The app in use still has the keyboard then, so DocShot takes such a key only
+  for four seconds after the pointer moves over the card. The keys on the card are lit while they work.
+- Esc and the arrow keys on the capture screen can't be changed, so there is always a way out.
 
 `DocShotCs.exe --capture` asks a running DocShot for a screenshot. `--capture=edit` and `--capture=monitor` match the keys
 above.
@@ -49,13 +61,14 @@ This makes `dist/DocShotCs_<version>_x64-setup.exe`. It includes .NET, so nothin
 
 ## Work on it
 
-`dotnet run --project Tests` runs the tests. They cover the capture rules, and that blur and pixelate never show what a
+`dotnet run --project Tests` runs the tests. They cover the capture rules, shortcuts and their clashes, and that blur and pixelate never show what a
 redaction under them hides.
 
 - `DocShot/Core/`: capture rules and geometry, with no drawing or windows
 - `DocShot/Painter.cs`, `DocShot/TextPainter.cs`: draw marks, for the capture screen and the finished picture. They use Skia,
   the drawing library in the Tauri version's browser engine, so the two match
-- `DocShot/Ui/`: the capture screen, toolbar, colour picker, cards and pins
+- `DocShot/Core/Keys.cs`: every shortcut, and what may clash with what
+- `DocShot/Ui/`: the capture screen, toolbar, colour picker, settings, cards and pins
 - `DocShot/Desktop/`: screen capture, clipboard, shortcuts, tray and window handling
 - `DocShot/App.cs`: ties a capture to what happens after it
 

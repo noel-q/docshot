@@ -15,8 +15,7 @@ public sealed class Settings
     /// <summary>How long the card shows once the picture is copied, saved or pinned.</summary>
     public double CardSeconds { get; set; } = 8;
     public bool CardStays { get; set; }
-    /// <summary>Off means PrtScn is left to other apps.</summary>
-    public bool UsePrintScreen { get; set; } = true;
+    public Keymap Keys { get; set; } = Keymap.Default;
     public Style Style { get; set; } = Style.Default;
 
     public event Action? Changed;
@@ -27,18 +26,23 @@ public sealed class Settings
         JsonObject? saved = null;
         try { saved = string.IsNullOrEmpty(text) ? null : JsonNode.Parse(text) as JsonObject; } catch (JsonException) { }
         bool Flag(string key, bool fallback) => saved?[key] is JsonValue v && v.TryGetValue(out bool on) ? on : fallback;
+        var keys = Keymap.Read(saved?["keys"]);
+        // An earlier version had only a switch for PrtScn.
+        if (!Flag("usePrintScreen", true)) foreach (var c in new[] { Command.TakeRegion, Command.TakeAndDraw, Command.TakeMonitor }) keys = keys.With(c, null);
         return new()
         {
             CopyAutomatically = Flag("copyAutomatically", true),
             KeepRegion = Flag("keepRegion", false),
             CardSeconds = saved?["cardSeconds"] is JsonValue s && s.TryGetValue(out double n) && n is >= MinCardSeconds and <= MaxCardSeconds ? n : 8,
             CardStays = Flag("cardStays", false),
-            UsePrintScreen = Flag("usePrintScreen", true),
+            Keys = keys,
             Style = Styles.Read(saved?["style"]),
         };
     }
 
-    private static string FilePath => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), App.DataFolder, "settings.json");
+    /// <summary>Where they are kept. Tests use a folder of their own.</summary>
+    internal static string Folder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), App.DataFolder);
+    private static string FilePath => Path.Combine(Folder, "settings.json");
 
     public static Settings Load()
     {
@@ -52,11 +56,11 @@ public sealed class Settings
         var text = new JsonObject
         {
             ["copyAutomatically"] = CopyAutomatically, ["keepRegion"] = KeepRegion, ["cardSeconds"] = CardSeconds, ["cardStays"] = CardStays,
-            ["usePrintScreen"] = UsePrintScreen, ["style"] = Styles.Write(Style),
+            ["keys"] = Keys.Write(), ["style"] = Styles.Write(Style),
         }.ToJsonString();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
+            Directory.CreateDirectory(Folder);
             File.WriteAllText(FilePath, text);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Log.Write("settings not saved: " + e.Message); }

@@ -37,6 +37,9 @@ Esc.
 What differs: tooltips and the pointer for turning a mark are WPF's own, and C# can't yet order a line that mixes left-to-right
 and right-to-left writing.
 
+Since these measurements, the C# version has gained a settings window where every shortcut can be changed. The Tauri version
+hasn't.
+
 ## What the numbers don't say
 
 - C# draws with the graphics card only while the capture screen is open. Left on, its driver held over 100 MB. Without it,

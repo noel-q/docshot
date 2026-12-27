@@ -10,22 +10,22 @@ namespace DocShot.Ui;
 /// <summary>The tools, with the options for the tool or mark in use on a second row.</summary>
 internal sealed class Toolbar : StackPanel
 {
-    private static readonly (Tool Tool, string Name, string Key, string Icon)[] Tools =
+    private static readonly (Tool Tool, string Name, string Icon)[] Tools =
     [
-        (Tool.Region, "Region", "Tab", """<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>"""),
-        (Tool.Select, "Select", "V", """<path d="M5 3l10 6-4.4 1.2L8 15z"/>"""),
-        (Tool.Rectangle, "Rectangle", "R", """<rect x="3" y="5" width="14" height="10"/>"""),
-        (Tool.Ellipse, "Ellipse", "O", """<ellipse cx="10" cy="10" rx="7" ry="5.5"/>"""),
-        (Tool.Arrow, "Arrow", "A", """<path d="M4 16L16 4M9 4h7v7"/>"""),
-        (Tool.Line, "Line", "L", """<path d="M4 16L16 4"/>"""),
-        (Tool.Pen, "Pen", "F", """<path d="M3 14c3-9 5-9 6-4s3 5 8-4"/>"""),
-        (Tool.Text, "Text", "T", """<path d="M4 6V4h12v2M10 4v12M8 16h4"/>"""),
-        (Tool.Step, "Step number", "N", """<circle cx="10" cy="10" r="7"/><path d="M8.5 8L10.5 6.7V13.5"/>"""),
-        (Tool.Highlight, "Highlight", "H", """<path d="M6 11l6-7 4 3.5-6 7H6zM3 17h14"/>"""),
-        (Tool.Redact, "Redact", "X", """<rect x="3" y="6" width="14" height="8" fill="currentColor"/>"""),
-        (Tool.Blur, "Blur (can sometimes be undone; use Redact to hide secrets)", "B", """<path d="M10 3c3 4 5 6 5 9a5 5 0 01-10 0c0-3 2-5 5-9z"/>"""),
-        (Tool.Pixelate, "Pixelate (can sometimes be undone; use Redact to hide secrets)", "P", """<path d="M3 3h5v5H3zM12 3h5v5h-5zM8 8h4v4H8zM3 12h5v5H3zM12 12h5v5h-5z"/>"""),
-        (Tool.Eyedropper, "Pick a colour from the screen", "I", Icon.Dropper),
+        (Tool.Region, "Region", """<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>"""),
+        (Tool.Select, "Select", """<path d="M5 3l10 6-4.4 1.2L8 15z"/>"""),
+        (Tool.Rectangle, "Rectangle", """<rect x="3" y="5" width="14" height="10"/>"""),
+        (Tool.Ellipse, "Ellipse", """<ellipse cx="10" cy="10" rx="7" ry="5.5"/>"""),
+        (Tool.Arrow, "Arrow", """<path d="M4 16L16 4M9 4h7v7"/>"""),
+        (Tool.Line, "Line", """<path d="M4 16L16 4"/>"""),
+        (Tool.Pen, "Pen", """<path d="M3 14c3-9 5-9 6-4s3 5 8-4"/>"""),
+        (Tool.Text, "Text", """<path d="M4 6V4h12v2M10 4v12M8 16h4"/>"""),
+        (Tool.Step, "Step number", """<circle cx="10" cy="10" r="7"/><path d="M8.5 8L10.5 6.7V13.5"/>"""),
+        (Tool.Highlight, "Highlight", """<path d="M6 11l6-7 4 3.5-6 7H6zM3 17h14"/>"""),
+        (Tool.Redact, "Redact", """<rect x="3" y="6" width="14" height="8" fill="currentColor"/>"""),
+        (Tool.Blur, "Blur (can sometimes be undone; use Redact to hide secrets)", """<path d="M10 3c3 4 5 6 5 9a5 5 0 01-10 0c0-3 2-5 5-9z"/>"""),
+        (Tool.Pixelate, "Pixelate (can sometimes be undone; use Redact to hide secrets)", """<path d="M3 3h5v5H3zM12 3h5v5h-5zM8 8h4v4H8zM3 12h5v5H3zM12 12h5v5h-5z"/>"""),
+        (Tool.Eyedropper, "Pick a colour from the screen", Icon.Dropper),
     ];
 
     private readonly Func<CaptureSession?> session;
@@ -35,6 +35,8 @@ internal sealed class Toolbar : StackPanel
     private readonly Grid optionsPanel;
     private readonly List<UIElement> doneGroup = [];
     private readonly List<Action<CaptureSession>> refresh = [];
+    private readonly List<Action<Keymap>> labels = [];
+    private readonly Settings settings;
     private readonly List<Action<Style>> optionRefresh = [];
     private MarkKind? shownKind;
     /// <summary>Which colour the eyedropper sets.</summary>
@@ -42,7 +44,7 @@ internal sealed class Toolbar : StackPanel
 
     public Toolbar(Canvas host, Func<CaptureSession?> session, Action changed, Settings settings)
     {
-        (this.session, this.changed) = (session, changed);
+        (this.session, this.changed, this.settings) = (session, changed, settings);
         popover = new(host);
         optionsPanel = Make.Panel(options, new(8, 4, 8, 4), out _);
         (optionsPanel.MinHeight, optionsPanel.Visibility) = (38, Visibility.Collapsed);
@@ -50,44 +52,58 @@ internal sealed class Toolbar : StackPanel
         barPanel.HorizontalAlignment = optionsPanel.HorizontalAlignment = HorizontalAlignment.Center;
         this.With(barPanel, 6).With(optionsPanel, 6);
 
-        foreach (var (tool, name, key, icon) in Tools)
+        foreach (var (tool, name, icon) in Tools)
         {
-            var b = Act($"{name} ({key})", Make.Column(1, new Icon(icon), Make.KeyName(key)), s =>
+            var b = Act(name, new Icon(icon), s =>
             {
                 if (tool == Tool.Eyedropper) target = ColourOption.Colour;
                 s.SetTool(tool);
-            });
+            }, Enum.Parse<Command>(tool.ToString()));
             refresh.Add(s => b.On = s.Tool == tool);
             if (tool is Tool.Select or Tool.Pixelate) Gap();
         }
         Gap();
-        Btn undo = Act("Undo (Ctrl+Z)", new Icon(Icon.Undo), s => s.Undo()), redo = Act("Redo (Ctrl+Y)", new Icon(Icon.Redo), s => s.Redo());
-        var back = Act("Bring back the last drawings (G)", Make.Column(1, new Icon(Icon.Back), Make.KeyName("G")), s => s.BringBack());
+        Btn undo = Act("Undo", new Icon(Icon.Undo), s => s.Undo(), Command.Undo, shown: false), redo = Act("Redo", new Icon(Icon.Redo), s => s.Redo(), Command.Redo, shown: false);
+        var back = Act("Bring back the last drawings", new Icon(Icon.Back), s => s.BringBack(), Command.BringBack);
         refresh.Add(s => { undo.IsEnabled = s.CanUndo; redo.IsEnabled = s.CanRedo; Show(back, s.CanBringBack); });
         bar.With(new Btn("Settings", new Icon(Icon.Settings), b => popover.Toggle(b, () => new SettingsPanel(settings))) { Width = 34, Height = 40 }, 2);
-        settings.Changed += () => Do(s => s.KeepRegion = settings.KeepRegion);
+        settings.Changed += () => { Do(s => s.KeepRegion = settings.KeepRegion); Relabel(); };
         Act("Cancel this capture", new Icon(Icon.Close), s => s.Cancel());
 
         doneGroup.Add(Gap());
-        void Done(FinishAction action, string name, string key, bool primary = false)
+        void Done(FinishAction action, string name, Command command, bool primary = false)
         {
             var label = Make.Text(name);
             label.FontWeight = FontWeights.SemiBold;
-            var b = new Btn($"{name} ({key})", Make.Column(1, label, Make.KeyName(key, faint: !primary)), _ => Do(s => s.Finish(action)))
+            var b = new Btn(name, Keyed(label, command, faint: !primary), _ => Do(s => s.Finish(action)))
             {
                 Height = 40, Padding = new(12, 0, 12, 0), Ink = "ink", Primary = primary,
             };
+            labels.Add(keys => b.ToolTip = keys.Titled(name, command));
             bar.With(b, 2);
             doneGroup.Add(b);
         }
-        Done(FinishAction.Pin, "Pin", "Ctrl+P"); Done(FinishAction.Save, "Save", "Ctrl+S"); Done(FinishAction.Copy, "Copy", "Ctrl+C", true);
+        Done(FinishAction.Pin, "Pin", Command.Pin); Done(FinishAction.Save, "Save", Command.Save); Done(FinishAction.Copy, "Copy", Command.Copy, true);
+        Relabel();
     }
 
     private static void Show(UIElement e, bool on) => e.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
 
-    private Btn Act(string title, UIElement content, Action<CaptureSession> press)
+    /// <summary>The same thing with its shortcut under it, which follows the settings.</summary>
+    private StackPanel Keyed(UIElement content, Command command, bool faint = true)
     {
-        var b = new Btn(title, content, _ => Do(press)) { Width = 34, Height = 40 };
+        var key = Make.KeyName("", faint);
+        labels.Add(keys => { key.Text = keys.Label(command); Show(key, key.Text != ""); });
+        return Make.Column(1, content, key);
+    }
+
+    private void Relabel() { foreach (var l in labels) l(settings.Keys); }
+
+    private Btn Act(string title, UIElement content, Action<CaptureSession> press, Command? command = null, bool shown = true)
+    {
+        // A long shortcut widens its button rather than being cut off.
+        var b = new Btn(title, command is { } c && shown ? Keyed(content, c) : content, _ => Do(press)) { MinWidth = 34, Height = 40, Padding = new(3, 0, 3, 0) };
+        if (command is { } k) labels.Add(keys => b.ToolTip = keys.Titled(title, k));
         bar.With(b, 2);
         return b;
     }
@@ -205,17 +221,17 @@ internal sealed class Toolbar : StackPanel
                     Choice("Numbers", Letter("1 2"), s => s.StepLabels == StepLabels.Numbers, s => s with { StepLabels = StepLabels.Numbers }),
                     Choice("Letters", Letter("A B"), s => s.StepLabels == StepLabels.Letters, s => s with { StepLabels = StepLabels.Letters }),
                 ];
-            case Option.Width: return [Number(NumberOption.Width, kind == MarkKind.Step ? "Size" : "Thickness", "[ and ]")];
+            case Option.Width: return [Number(NumberOption.Width, kind == MarkKind.Step ? "Size" : "Thickness", Command.Smaller, Command.Bigger)];
             case Option.Corner: return [Number(NumberOption.Corner, "Corners")];
-            case Option.TextSize: return [Number(NumberOption.TextSize, "Size", "[ and ]")];
-            default: return [Number(NumberOption.Strength, "Strength", "[ and ]")];
+            case Option.TextSize: return [Number(NumberOption.TextSize, "Size", Command.TextSmaller, Command.TextBigger)];
+            default: return [Number(NumberOption.Strength, "Strength", Command.Smaller, Command.Bigger)];
         }
     }
 
-    private LabelledSlider Number(NumberOption option, string label, string keys = "")
+    private LabelledSlider Number(NumberOption option, string label, Command? less = null, Command? more = null)
     {
         var s = new LabelledSlider(label, Styles.Limits(option), 1, v => v.ToString("0"), (v, group) => Set(x => x.With(option, v), group));
-        if (keys != "") s.ToolTip = $"{label} ({keys})";
+        if (less is { } l && more is { } m && settings.Keys[l] is { } down && settings.Keys[m] is { } up) s.ToolTip = $"{label} ({down} and {up})";
         optionRefresh.Add(style => s.Show(style.Get(option)));
         return s;
     }
@@ -234,7 +250,7 @@ internal sealed class Toolbar : StackPanel
             var fills = option == ColourOption.Fill || (option == ColourOption.Colour && style.Shape == ShapeStyle.Filled && shownKind is { } k && Styles.Options(k).Contains(Option.Shape));
             return new ColourPicker(new()
             {
-                Value = style.Get(option), AllowNone = none,
+                Value = style.Get(option), AllowNone = none, PickTitle = settings.Keys.Titled("Pick from the screen", Command.Eyedropper),
                 Change = (value, group) => { if (value is not null || none) Set(s => s.With(option, value), group); },
                 Pick = () => { target = option; popover.Close(); Do(s => s.SetTool(Tool.Eyedropper)); },
                 Opacity = fills ? (style.FillOpacity, (v, group) => Set(s => s with { FillOpacity = v }, group)) : null,

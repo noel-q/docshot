@@ -125,7 +125,7 @@ internal sealed class CaptureScreen : OwnWindow
         session = new(new()
         {
             Desktop = frame.Area, Monitors = frame.Monitors, Windows = frame.Windows, Pointer = frame.Pointer,
-            KeepRegion = keepRegion || settings.KeepRegion, Style = settings.Style, Measure = TextPainter.Measure, Previous = previous,
+            Keys = settings.Keys, KeepRegion = keepRegion || settings.KeepRegion, Style = settings.Style, Measure = TextPainter.Measure, Previous = previous,
         });
         if (resume is { } r) session.Resume(r.From, r.Edit);
         typing.Visibility = Visibility.Collapsed;
@@ -397,9 +397,16 @@ internal sealed class CaptureScreen : OwnWindow
         if (s.TypingAt is not null)
         {
             if (Keyboard.FocusedElement is TextBox other && other != words) return;
+            var chord = Chord.Of(key, mods);
             // Enter ends the text and Shift+Enter starts a line. Esc keeps what was typed, as on the Mac.
-            if (mods.Ctrl && (key is "<" or ">" or "," or ".")) { e.Handled = true; s.ResizeText(key is ">" or "." ? 1 : -1); Refresh(); }
-            else if (key == "Escape" || (key == "Enter" && !mods.Shift)) { e.Handled = true; EndTyping(); }
+            if (key == "Escape" || (key == "Enter" && mods == default)) { e.Handled = true; EndTyping(); }
+            // Only with something held down, or the letter itself couldn't be typed.
+            else if (!chord.Types && settings.Keys.Find(Scope.Capture, chord) is Command.TextBigger or Command.TextSmaller)
+            {
+                e.Handled = true;
+                s.Do(settings.Keys.Find(Scope.Capture, chord)!.Value);
+                Refresh();
+            }
             return;
         }
         // A field in the options owns its keys.
@@ -444,34 +451,5 @@ internal sealed class CaptureScreen : OwnWindow
     {
         Place(Screen.Whole with { X = Away, Y = Away });
         Accelerated = false;
-    }
-}
-
-/// <summary>Names keys by what they type, whatever the keyboard layout.</summary>
-internal static class KeyNames
-{
-    public static unsafe string Of(KeyEventArgs e)
-    {
-        var key = e.Key == Key.System ? e.SystemKey : e.Key;
-        switch (key)
-        {
-            case Key.Escape: return "Escape";
-            case Key.Enter: return "Enter";
-            case Key.Tab: return "Tab";
-            case Key.Space: return " ";
-            case Key.Delete: return "Delete";
-            case Key.Back: return "Backspace";
-            case Key.Left: return "ArrowLeft";
-            case Key.Right: return "ArrowRight";
-            case Key.Up: return "ArrowUp";
-            case Key.Down: return "ArrowDown";
-            case Key.LeftAlt or Key.RightAlt: return "Alt";
-        }
-        var code = (uint)KeyInterop.VirtualKeyFromKey(key);
-        var state = stackalloc byte[256];
-        if (Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)) state[0x10] = 0x80;
-        var text = stackalloc char[8];
-        // The last flag leaves accents someone is part way through typing alone.
-        return Native.ToUnicode(code, Native.MapVirtualKeyW(code, 0), state, text, 8, 4) > 0 ? text[0].ToString() : key.ToString();
     }
 }

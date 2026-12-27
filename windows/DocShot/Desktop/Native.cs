@@ -80,6 +80,8 @@ internal static unsafe class Native
     [DllImport("user32")] public static extern bool UnregisterHotKey(nint window, int id);
     [DllImport("user32")] public static extern int ToUnicode(uint key, uint scan, byte* state, char* text, int length, uint flags);
     [DllImport("user32")] public static extern uint MapVirtualKeyW(uint code, uint type);
+    [DllImport("user32")] public static extern short VkKeyScanW(ushort letter);
+    [DllImport("dwmapi")] public static extern int DwmSetWindowAttribute(nint window, int attribute, int* value, int size);
 
     [DllImport("shell32", CharSet = CharSet.Unicode)] public static extern bool Shell_NotifyIconW(int message, ref NOTIFYICONDATA data);
     [DllImport("shell32", CharSet = CharSet.Unicode)] public static extern int ExtractIconExW(string file, int index, nint* large, nint* small, int count);

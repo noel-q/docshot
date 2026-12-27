@@ -68,31 +68,50 @@ internal sealed class App
         cards.Show();
         cards.Vanish();
         cards.Act += (id, action) => Try(() => After(action, id));
-        cards.Hovered += shortcuts.OverCard;
-        shortcuts.CardKey += cards.Key;
-        shortcuts.Capture += Take;
+        cards.Hovered += held => shortcuts.Card = held;
+        cards.OpenSettings += OpenSettings;
+        shortcuts.Pressed += command =>
+        {
+            switch (command)
+            {
+                case Command.TakeRegion or Command.TakeRegionToo: Take(CaptureMode.Region); break;
+                case Command.TakeAndDraw: Take(CaptureMode.Edit); break;
+                case Command.TakeMonitor: Take(CaptureMode.Monitor); break;
+                default: cards.Key(Enum.Parse<CardAction>(command.ToString()["Card".Length..])); break;
+            }
+        };
         trim.Tick += (_, _) => Trim();
 
-        var hasKey = settings.UsePrintScreen && shortcuts.UsePrintScreen();
-        var hasFallback = shortcuts.UseFallback();
-        tray = new(system) { PrintScreenOn = () => hasKey };
-        void Tip() => tray.Tip = hasKey ? "DocShot (C#): press PrtScn" : hasFallback ? "DocShot (C#): press Ctrl+Shift+Alt+S" : "DocShot (C#): click for a screenshot";
-        Tip();
+        tray = new(system) { Shortcut = WorkingShortcut };
         tray.TakeOne += () => Take(CaptureMode.Region);
+        tray.OpenSettings += OpenSettings;
         tray.QuitNow += Application.Current.Shutdown;
-        tray.SwitchPrintScreen += () =>
+        void Tip() => tray.Tip = WorkingShortcut() is { Length: > 0 } key ? $"DocShot (C#): press {key}" : "DocShot (C#): click for a screenshot";
+        shortcuts.Changed += Tip;
+        settings.Changed += () => { shortcuts.Keys = settings.Keys; Tip(); };
+        shortcuts.Keys = settings.Keys;
+        Tip();
+    }
+
+    /// <summary>The first shortcut for a region that no other app has.</summary>
+    private string WorkingShortcut()
+    {
+        foreach (var c in new[] { Command.TakeRegion, Command.TakeRegionToo }) if (settings.Keys[c] is { } key && !shortcuts.IsTaken(c)) return key.ToString();
+        return "";
+    }
+
+    private SettingsWindow? settingsWindow;
+
+    private void OpenSettings()
+    {
+        if (settingsWindow is null)
         {
-            var on = !hasKey;
-            if (on && !shortcuts.UsePrintScreen())
-            {
-                MessageBox.Show("Another app is using PrtScn, such as ShareX or Snipping Tool. Close it or change its shortcut, then try again. Until then, press Ctrl+Shift+Alt+S.", "DocShot");
-                return;
-            }
-            if (!on) shortcuts.LeavePrintScreen();
-            settings.UsePrintScreen = hasKey = on;
-            settings.Save();
-            Tip();
-        };
+            settingsWindow = new(settings, shortcuts);
+            settingsWindow.Closed += (_, _) => settingsWindow = null;
+            settingsWindow.Show();
+        }
+        if (settingsWindow.WindowState == WindowState.Minimized) settingsWindow.WindowState = WindowState.Normal;
+        settingsWindow.Activate();
     }
 
     // One copy at a time

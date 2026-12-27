@@ -5,13 +5,14 @@ namespace DocShot.Desktop;
 /// <summary>The icon by the clock. A click takes a screenshot and a right-click opens the menu.</summary>
 internal sealed unsafe class Tray : IDisposable
 {
-    private const int Callback = 0x8001, Take = 1, UsePrint = 2, Quit = 3;
+    private const int Callback = 0x8001, Take = 1, Settings = 2, Quit = 3;
     private readonly SystemWindow window;
     private readonly nint icon;
     private string tip = "DocShot";
 
-    public Func<bool> PrintScreenOn { get; init; } = () => false;
-    public event Action? TakeOne, SwitchPrintScreen, QuitNow;
+    /// <summary>The shortcut to show beside the first item.</summary>
+    public Func<string> Shortcut { get; init; } = () => "";
+    public event Action? TakeOne, OpenSettings, QuitNow;
 
     public Tray(SystemWindow window)
     {
@@ -42,8 +43,8 @@ internal sealed unsafe class Tray : IDisposable
     private void OpenMenu()
     {
         var menu = CreatePopupMenu();
-        AppendMenuW(menu, 0, Take, "Take a screenshot");
-        AppendMenuW(menu, PrintScreenOn() ? 8u : 0, UsePrint, "Use PrtScn");
+        AppendMenuW(menu, 0, Take, Shortcut() is { Length: > 0 } key ? $"Take a screenshot\t{key}" : "Take a screenshot");
+        AppendMenuW(menu, 0, Settings, "Settings…");
         AppendMenuW(menu, 0x800, 0, null);
         AppendMenuW(menu, 0, Quit, "Quit DocShot");
         GetCursorPos(out var p);
@@ -53,7 +54,7 @@ internal sealed unsafe class Tray : IDisposable
         PostMessageW(window.Handle, 0, 0, 0);
         DestroyMenu(menu);
         if (chosen == Take) TakeOne?.Invoke();
-        if (chosen == UsePrint) SwitchPrintScreen?.Invoke();
+        if (chosen == Settings) OpenSettings?.Invoke();
         if (chosen == Quit) QuitNow?.Invoke();
     }
 

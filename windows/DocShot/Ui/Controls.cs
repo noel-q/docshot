@@ -93,6 +93,10 @@ internal sealed class Btn : Border
     /// <summary>Shows it is on by itself, so it needs no background.</summary>
     public bool Plain { init { plain = value; Show(); } }
     public string Ink { init { rest = value; Show(); } }
+    /// <summary>Has a border, for a button that stands by itself on a page.</summary>
+    public bool Outlined { init { if (value) { BorderThickness = new(1); CornerRadius = new(Theme.RadiusXs); this.Paint(BorderBrushProperty, "control-edge"); } } }
+    /// <summary>Can be reached with Tab and pressed with Space or Enter. Only for ordinary windows, as elsewhere the keys do other things.</summary>
+    public bool Reachable { init { Focusable = value; if (value) FocusRing.On(this); } }
 
     private void Show()
     {
@@ -104,7 +108,14 @@ internal sealed class Btn : Border
 
     public void Click() { if (IsEnabled) Press?.Invoke(this); }
 
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { e.Handled = true; CaptureMouse(); }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { e.Handled = true; CaptureMouse(); if (Focusable) Focus(); }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Space or Key.Enter) || e.IsRepeat) return;
+        e.Handled = true;
+        Click();
+    }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
@@ -124,6 +135,20 @@ internal sealed class Btn : Border
         protected override string GetClassNameCore() => "Button";
         public override object? GetPattern(PatternInterface pattern) => pattern == PatternInterface.Invoke ? this : base.GetPattern(pattern);
         public void Invoke() => ((Btn)Owner).Dispatcher.BeginInvoke(((Btn)Owner).Click);
+    }
+}
+
+/// <summary>The ring round whatever the keyboard is on.</summary>
+internal static class FocusRing
+{
+    public static void On(FrameworkElement e)
+    {
+        var ring = new FrameworkElementFactory(typeof(Border));
+        ring.SetValue(Border.BorderThicknessProperty, new Thickness(2));
+        ring.SetValue(Border.CornerRadiusProperty, new CornerRadius(Theme.RadiusXs + 2));
+        ring.SetValue(FrameworkElement.MarginProperty, new Thickness(-3));
+        ring.SetResourceReference(Border.BorderBrushProperty, "ember");
+        e.FocusVisualStyle = new(typeof(Control)) { Setters = { new Setter(Control.TemplateProperty, new ControlTemplate(typeof(Control)) { VisualTree = ring }) } };
     }
 }
 
@@ -186,6 +211,16 @@ internal sealed class Slider : FrameworkElement
     public double Value { get => value; set { if (this.value != value) { this.value = value; InvalidateVisual(); } } }
 
     protected override HitTestResult HitTestCore(PointHitTestParameters hit) => new PointHitTestResult(this, hit.HitPoint);
+    public bool Reachable { init { Focusable = value; if (value) FocusRing.On(this); } }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        var by = e.Key switch { Key.Left or Key.Down => -step, Key.Right or Key.Up => step, _ => 0 };
+        if (by == 0) return;
+        e.Handled = true;
+        Value = Math.Clamp(value + by, min, max);
+        change(value, $"slider-{++gestures}");
+    }
 
     protected override void OnRender(DrawingContext g)
     {
@@ -236,12 +271,12 @@ internal sealed class LabelledSlider : DockPanel
     private readonly Slider slider;
 
     /// <summary>With <c>fill</c>, the track takes whatever width is left.</summary>
-    public LabelledSlider(string label, (double Min, double Max) limits, double step, Func<double, string> format, Action<double, string> change, bool fill = false)
+    public LabelledSlider(string label, (double Min, double Max) limits, double step, Func<double, string> format, Action<double, string> change, bool fill = false, bool reachable = false)
     {
         this.format = format;
         VerticalAlignment = VerticalAlignment.Center;
         var name = Make.Text(label);
-        slider = new(label, limits.Min, limits.Max, step, (v, group) => { shown!.Text = format(v); change(v, group); }) { Margin = new(6, 0, 6, 0) };
+        slider = new(label, limits.Min, limits.Max, step, (v, group) => { shown!.Text = format(v); change(v, group); }) { Margin = new(6, 0, 6, 0), Reachable = reachable };
         shown = Make.Text("").Paint(TextBlock.ForegroundProperty, "ink");
         (shown.MinWidth, shown.TextAlignment) = (18, TextAlignment.Left);
         SetDock(name, Dock.Left);
@@ -270,7 +305,7 @@ internal sealed class Check : StackPanel
         }
     }
 
-    public Check(string label, bool on, Action<bool> change)
+    public Check(string label, bool on, Action<bool> change, bool reachable = false)
     {
         Orientation = Orientation.Horizontal;
         Background = Brushes.Transparent;
@@ -278,7 +313,11 @@ internal sealed class Check : StackPanel
         var tick = new Tick { On = on };
         this.With(tick, 8).With(Make.Text(label), 8);
         MouseLeftButtonDown += (_, e) => e.Handled = true;
-        MouseLeftButtonUp += (_, e) => { e.Handled = true; tick.On = !tick.On; tick.InvalidateVisual(); change(tick.On); };
+        void Flip() { tick.On = !tick.On; tick.InvalidateVisual(); change(tick.On); }
+        MouseLeftButtonUp += (_, e) => { e.Handled = true; Flip(); };
+        KeyDown += (_, e) => { if (e.Key == Key.Space) { e.Handled = true; Flip(); } };
+        Focusable = reachable;
+        if (reachable) FocusRing.On(this);
     }
 }
 

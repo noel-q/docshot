@@ -108,7 +108,8 @@ The following require the corresponding connected hardware or display mode and r
 The capture workflow in [MAC_CAPTURE_WORKFLOW.md](MAC_CAPTURE_WORKFLOW.md) has not been built or run on any Mac. Its first-build
 checklist is all still to do. It also changes parts of 2B above, so repeat those checks: refreshing the colours is now
 `Cmd+R` instead of `R`, and screenshots are copied automatically by default. Configurable shortcuts and the preview cards'
-own keys are part of the same checklist and are unverified too. They change how every global shortcut is registered, so repeat
+own keys are part of the same checklist and are unverified too. So are the icon-only card, light and dark, the custom accent, and
+giving a card the keyboard. The shortcuts change how every global shortcut is registered, so repeat
 the shortcut checks for recording and clipboard history as well.
 
 ## Scope and Privacy

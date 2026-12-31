@@ -82,10 +82,13 @@ switch it on. No account, no cloud, no analytics.
 
 ### Look and feel
 
-- Light and dark, four colour themes, and a short guide on first launch.
+- Light, dark or the same as macOS. Four colour themes, or any accent colour you like. A short guide on first launch.
 - Every action has a keyboard shortcut, shown where you use it. Change or remove any of those for taking a screenshot,
   the capture screen and the preview in Settings, under Shortcuts.
-- Point at a preview to use its keys. The app you are in keeps the keyboard the rest of the time.
+- After a screenshot, a small preview shows icons for what to do with it. Point at one to see what it does and its shortcut.
+  Copying or saving from the preview closes it.
+- Point at a preview to use its keys. The app you are in keeps the keyboard the rest of the time, unless you turn on
+  **Give the card the keyboard after a screenshot** in Settings, under Capture.
 
 ## Privacy by design
 

@@ -37,8 +37,7 @@ Esc.
 What differs: tooltips and the pointer for turning a mark are WPF's own, and C# can't yet order a line that mixes left-to-right
 and right-to-left writing.
 
-Since these measurements, the C# version has gained a settings window where every shortcut can be changed. The Tauri version
-hasn't.
+Since these measurements, both have gained the same settings window, where every shortcut can be changed.
 
 ## What the numbers don't say
 

@@ -60,6 +60,7 @@ internal sealed class App
     private App()
     {
         Theme.Follow();
+        try { startUp.Repair(); } catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException) { Log.Write(e.Message); }
         shortcuts = new(system);
         screen = new(settings, (capture, marks) => Try(() => Ended(capture, marks)));
         cards = new(settings);
@@ -101,12 +102,13 @@ internal sealed class App
     }
 
     private SettingsWindow? settingsWindow;
+    private readonly StartUp startUp = new();
 
     private void OpenSettings()
     {
         if (settingsWindow is null)
         {
-            settingsWindow = new(settings, shortcuts);
+            settingsWindow = new(settings, shortcuts, startUp);
             settingsWindow.Closed += (_, _) => settingsWindow = null;
             settingsWindow.Show();
         }

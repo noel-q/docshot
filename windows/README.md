@@ -27,7 +27,8 @@ go. Finishing a capture copies it to the clipboard, which can be turned off in s
 
 ### Settings and shortcuts
 
-Right-click the tray icon and choose **Settings**. Every shortcut can be changed, removed or put back: for taking a
+Right-click the tray icon and choose **Settings**. **Start with Windows** is there, off to begin with; it agrees with
+Task Manager's own list. Every shortcut can be changed, removed or put back: for taking a
 screenshot, on the capture screen and on the card.
 
 - A shortcut that something else in DocShot uses is moved only if you say so.
@@ -79,7 +80,7 @@ Set `DOCSHOT_LOG=1` to see how long each capture takes. It is only written when 
 - Not tried: monitors at different scaling, HDR, and protected video, which Windows shows as black.
 - The pointer isn't included in captures.
 - Edit reopens the capture screen. A separate editor window comes later.
-- It can't start with Windows by itself, and doesn't look for updates.
+- It doesn't look for updates.
 - With Windows clipboard history on, a screenshot copied before it was redacted can stay under Win+V. Redact before finishing,
   or delete the old copy there.
 - A line that mixes left-to-right and right-to-left writing, such as English and Arabic, can come out in the wrong order.

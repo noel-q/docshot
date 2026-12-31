@@ -305,15 +305,22 @@ internal sealed class Check : StackPanel
         }
     }
 
+    private readonly Tick tick;
+    private readonly Action<bool> change;
+
+    /// <summary>Setting it only shows it. <c>Flip</c> is what a click does.</summary>
+    public bool On { get => tick.On; set { tick.On = value; tick.InvalidateVisual(); } }
+    public void Flip() { On = !On; change(On); }
+
     public Check(string label, bool on, Action<bool> change, bool reachable = false)
     {
         Orientation = Orientation.Horizontal;
         Background = Brushes.Transparent;
         AutomationProperties.SetName(this, label);
-        var tick = new Tick { On = on };
+        tick = new() { On = on };
         this.With(tick, 8).With(Make.Text(label), 8);
         MouseLeftButtonDown += (_, e) => e.Handled = true;
-        void Flip() { tick.On = !tick.On; tick.InvalidateVisual(); change(tick.On); }
+        this.change = change;
         MouseLeftButtonUp += (_, e) => { e.Handled = true; Flip(); };
         KeyDown += (_, e) => { if (e.Key == Key.Space) { e.Handled = true; Flip(); } };
         Focusable = reachable;

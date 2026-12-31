@@ -40,15 +40,17 @@ internal sealed class SettingsWindow : Window
 
     private readonly Settings settings;
     private readonly Shortcuts shortcuts;
+    private readonly StartUp startUp;
+    private Check startsWithWindows = null!;
     private readonly Dictionary<Command, Row> rows = [];
     private readonly StackPanel general = new();
     private Command? recording;
     /// <summary>A shortcut that was pressed but can't just be used, and why.</summary>
     private (Command Command, Chord Chord, KeyProblem Problem)? pending;
 
-    public SettingsWindow(Settings settings, Shortcuts shortcuts)
+    public SettingsWindow(Settings settings, Shortcuts shortcuts, StartUp startUp)
     {
-        (this.settings, this.shortcuts) = (settings, shortcuts);
+        (this.settings, this.shortcuts, this.startUp) = (settings, shortcuts, startUp);
         Title = "DocShot settings";
         (Width, Height, MinWidth, MinHeight) = (560, 720, 460, 320);
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
@@ -60,6 +62,8 @@ internal sealed class SettingsWindow : Window
 
         var page = new StackPanel { Margin = new(24, 20, 20, 24) };
         page.Children.Add(Heading("General", null));
+        startsWithWindows = new("Start with Windows", startUp.IsOn, StartWithWindows, reachable: true) { Margin = new(0, 0, 0, 8) };
+        general.Children.Add(startsWithWindows);
         general.Children.Add(new SettingsPanel(settings, reachable: true));
         page.Children.Add(general);
         page.Children.Add(Heading("Take a screenshot", "These work in any app."));
@@ -79,6 +83,8 @@ internal sealed class SettingsWindow : Window
         // Windows only says when Print Screen is let go.
         PreviewKeyUp += (_, e) => { if (recording is not null && KeyNames.KeyOf(e) == Key.Snapshot) { e.Handled = true; Heard(e); } };
         Deactivated += (_, _) => Stop();
+        // It may have been changed in Task Manager meanwhile.
+        Activated += (_, _) => startsWithWindows.On = startUp.IsOn;
         settings.Changed += Show;
         shortcuts.Changed += Show;
         Closed += (_, _) => { Stop(); settings.Changed -= Show; shortcuts.Changed -= Show; };
@@ -113,6 +119,16 @@ internal sealed class SettingsWindow : Window
             var c = e.Command;
             page.Children.Add(rows[c] = new(e.Name, () => Record(c), () => Ask(c, Keymap.Default[c]!.Value), () => Set(c, null)));
         }
+    }
+
+    private void StartWithWindows(bool on)
+    {
+        try { startUp.IsOn = on; }
+        catch (Exception e) when (e is UnauthorizedAccessException or System.IO.IOException or System.Security.SecurityException)
+        {
+            MessageBox.Show(this, "Windows didn’t let DocShot change this: " + e.Message, "DocShot");
+        }
+        startsWithWindows.On = startUp.IsOn;
     }
 
     // Changing one
@@ -204,6 +220,8 @@ internal sealed class SettingsWindow : Window
     }
 
     private static Btn Answer(string text, Action press) => new(text, Make.Text(text), _ => press()) { Height = 28, Padding = new(10, 0, 10, 0), Ink = "ink", Outlined = true, Reachable = true };
+
+    internal Check StartsWithWindows => startsWithWindows;
 
     /// <summary>For tests, which press the buttons.</summary>
     internal (Btn Key, string Shown, string Message, IReadOnlyList<Btn> Answers) this[Command c] =>

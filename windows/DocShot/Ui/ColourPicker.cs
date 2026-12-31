@@ -21,8 +21,8 @@ internal sealed class ColourPicker : StackPanel
         public bool AllowNone { get; init; }
         public string PickTitle { get; init; } = "Pick from the screen";
         public required Action<string?, string?> Change { get; init; }
-        /// <summary>Hands over to the eyedropper.</summary>
-        public required Action Pick { get; init; }
+        /// <summary>Hands over to the eyedropper, where there is one.</summary>
+        public Action? Pick { get; init; }
         public (double Value, Action<double, string> Change)? Opacity { get; init; }
     }
 
@@ -93,9 +93,15 @@ internal sealed class ColourPicker : StackPanel
         var field = new Border { Height = 28, BorderThickness = new(1), CornerRadius = new(Theme.RadiusXs), Child = hex, Margin = new(0, 0, 8, 0) }
             .Paint(Border.BackgroundProperty, "control-surface").Paint(Border.BorderBrushProperty, "control-edge");
         hex.IsKeyboardFocusedChanged += (_, _) => field.Paint(Border.BorderBrushProperty, hex.IsKeyboardFocused ? "ember" : "control-edge");
-        var pick = new Btn(o.PickTitle, new Icon(Icon.Dropper), _ => o.Pick()) { Width = 34, Height = 28 };
-        DockPanel.SetDock(pick, Dock.Right);
-        var row = new DockPanel { Children = { pick, field } };
+        var row = new DockPanel();
+        if (o.Pick is { } fromScreen)
+        {
+            var pick = new Btn(o.PickTitle, new Icon(Icon.Dropper), _ => fromScreen()) { Width = 34, Height = 28 };
+            DockPanel.SetDock(pick, Dock.Right);
+            row.Children.Add(pick);
+        }
+        else field.Margin = new(0);
+        row.Children.Add(field);
 
         var swatches = new Grid { Height = 28 };
         void Add(Btn b)

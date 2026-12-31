@@ -7,6 +7,9 @@ namespace DocShot.Desktop;
 /// <summary>Puts a picture on the clipboard in the two forms apps look for.</summary>
 internal static unsafe class ClipboardImage
 {
+    /// <summary>What a copy does. Tests put something else here, to leave the real clipboard alone.</summary>
+    public static Action<nint, SKBitmap, byte[]> Send { get; set; } = Copy;
+
     /// <summary>The PNG keeps exact pixels for apps that take it. The bitmap covers everything else, such as Paint.</summary>
     public static void Copy(nint owner, SKBitmap picture, byte[] png)
     {

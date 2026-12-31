@@ -45,7 +45,9 @@ internal static class Make
     public static TextBlock KeyName(string key, bool faint = true)
     {
         var t = Text(key, 10, 10);
-        return faint ? t.Paint(TextBlock.ForegroundProperty, "ink-faint") : t;
+        // Faded rather than a colour of its own, so it still shows on the accent.
+        if (faint) t.Opacity = 0.8;
+        return t;
     }
 
     public static Border Gap() => new Border { Width = 1, Height = 24, Margin = new(4, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center }.Paint(Border.BackgroundProperty, "line-strong");
@@ -66,7 +68,7 @@ internal static class Make
 /// <summary>A button that never takes the keyboard, so tool keys still work after a click.</summary>
 internal sealed class Btn : Border
 {
-    private bool on, primary, plain;
+    private bool on, primary, plain, tile;
     private string rest = "ink-muted";
 
     public event Action<Btn>? Press;
@@ -92,6 +94,8 @@ internal sealed class Btn : Border
     public bool Primary { init { primary = value; Show(); } }
     /// <summary>Shows it is on by itself, so it needs no background.</summary>
     public bool Plain { init { plain = value; Show(); } }
+    /// <summary>An icon by itself, in a box that fills with the accent when it is pointed at.</summary>
+    public bool Tile { init { tile = value; Outlined = value; CornerRadius = new(8); Show(); } }
     public string Ink { init { rest = value; Show(); } }
     /// <summary>Has a border, for a button that stands by itself on a page.</summary>
     public bool Outlined { init { if (value) { BorderThickness = new(1); CornerRadius = new(Theme.RadiusXs); this.Paint(BorderBrushProperty, "control-edge"); } } }
@@ -101,9 +105,12 @@ internal sealed class Btn : Border
     private void Show()
     {
         var over = IsMouseOver && IsEnabled;
-        var back = primary ? over ? "ember-hover" : "ember" : on ? plain ? null : "selection" : over ? "hover" : null;
+        // What is in use, or about to be, has the accent.
+        var accent = primary || (on && !plain) || (tile && over);
+        var back = accent ? over && !tile ? "ember-hover" : "ember" : over && !on ? "hover" : null;
         if (back is null) Background = Brushes.Transparent; else this.Paint(BackgroundProperty, back);
-        this.Paint(TextElement.ForegroundProperty, primary ? "on-accent" : on || over ? "ink" : rest);
+        this.Paint(TextElement.ForegroundProperty, accent ? "on-accent" : on || over ? "ink" : rest);
+        if (tile) this.Paint(BorderBrushProperty, accent ? "ember" : "line-strong");
     }
 
     public void Click() { if (IsEnabled) Press?.Invoke(this); }
@@ -334,10 +341,11 @@ internal sealed class Popover
     private readonly Canvas host;
     private FrameworkElement? panel, anchor;
 
-    public Popover(Canvas host)
+    /// <summary><c>around</c> is what a press outside the panel lands on, when that is more than the host.</summary>
+    public Popover(Canvas host, UIElement? around = null)
     {
         this.host = host;
-        host.PreviewMouseDown += (_, e) =>
+        (around ?? host).PreviewMouseDown += (_, e) =>
         {
             if (panel is not null && e.OriginalSource is DependencyObject at && !Within(at, panel) && !(anchor is not null && Within(at, anchor))) Close();
         };
@@ -362,7 +370,7 @@ internal sealed class Popover
         System.Windows.Controls.Panel.SetZIndex(panel, 5);
         host.Children.Add(panel);
         panel.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-        var a = by.TransformToAncestor(host).TransformBounds(new Rect(by.RenderSize));
+        var a = by.TransformToVisual(host).TransformBounds(new Rect(by.RenderSize));
         Size p = panel.DesiredSize, room = host.RenderSize;
         var left = Math.Max(8, Math.Min(a.Left + a.Width / 2 - p.Width / 2, room.Width - p.Width - 8));
         var top = a.Bottom + 10 + p.Height <= room.Height ? a.Bottom + 10 : Math.Max(8, a.Top - 10 - p.Height);

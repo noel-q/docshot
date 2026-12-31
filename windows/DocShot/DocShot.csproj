@@ -11,7 +11,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <AssemblyName>DocShotCs</AssemblyName>
     <RootNamespace>DocShot</RootNamespace>
-    <Version>0.0.3</Version>
+    <Version>0.0.4</Version>
     <Product>DocShot</Product>
     <AssemblyTitle>DocShot</AssemblyTitle>
     <Company>DocShot</Company>

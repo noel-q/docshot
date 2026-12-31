@@ -37,7 +37,8 @@ Esc.
 What differs: tooltips and the pointer for turning a mark are WPF's own, and C# can't yet order a line that mixes left-to-right
 and right-to-left writing.
 
-Since these measurements, both have gained the same settings window, where every shortcut can be changed.
+Since these measurements, both have gained a settings window where every shortcut can be changed. Only the C# version can
+start with Windows, has themes and an accent colour, and has the smaller card that closes after copying or saving.
 
 ## What the numbers don't say
 

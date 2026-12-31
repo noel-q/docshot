@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -13,11 +14,11 @@ internal sealed class PreviewCard : Grid
 {
     public const double PictureWidth = 306, PictureHeight = 180;
 
-    private static readonly (CardAction Action, string Name, string Title, Command Command, string Icon)[] Buttons =
+    private static readonly (CardAction Action, string Name, Command Command, string Icon)[] Buttons =
     [
-        (CardAction.Copy, "Copy", "Copy to the clipboard", Command.CardCopy, Icon.Copy), (CardAction.Edit, "Edit", "Change the drawings", Command.CardEdit, Icon.Edit),
-        (CardAction.Pin, "Pin", "Keep on top of other windows", Command.CardPin, Icon.Pin), (CardAction.Save, "Save", "Save as a file", Command.CardSave, Icon.Save),
-        (CardAction.Again, "Recapture", "Choose the region again and keep your drawings", Command.CardAgain, Icon.Again),
+        (CardAction.Copy, "Copy to the clipboard", Command.CardCopy, Icon.Copy), (CardAction.Edit, "Change the drawings", Command.CardEdit, Icon.Edit),
+        (CardAction.Pin, "Keep on top of other windows", Command.CardPin, Icon.Pin), (CardAction.Save, "Save as a file", Command.CardSave, Icon.Save),
+        (CardAction.Again, "Choose the region again and keep your drawings", Command.CardAgain, Icon.Again),
     ];
 
     private readonly Settings settings;
@@ -26,7 +27,7 @@ internal sealed class PreviewCard : Grid
     private readonly TextBlock status = Make.Text("");
     private readonly DispatcherTimer timer = new();
     private readonly Border edge;
-    private readonly List<Action<Keymap, CardKeys>> labels = [];
+    private readonly List<Action<Keymap>> labels = [];
     private bool safe;
 
     /// <summary><c>held</c> keeps the card up, such as while its settings are open.</summary>
@@ -38,33 +39,23 @@ internal sealed class PreviewCard : Grid
         var line = new Border { Margin = new(-1), BorderThickness = new(1), CornerRadius = new(Theme.RadiusXs + 1) }.Paint(Border.BorderBrushProperty, "line");
         picture.Child = line;
 
-        status.HorizontalAlignment = HorizontalAlignment.Left;
+        (status.HorizontalAlignment, status.TextWrapping, status.Visibility) = (HorizontalAlignment.Left, TextWrapping.Wrap, Visibility.Collapsed);
         status.Paint(TextBlock.ForegroundProperty, "ink-muted");
         var close = new Btn("Close", new Icon(Icon.Close), b => press(CardAction.Close, b)) { Width = 24, Height = 24 };
-        labels.Add((keys, _) => close.ToolTip = keys.Titled("Close", Command.CardClose));
-        var tools = Make.Row(2,
-            new Btn("Settings", new Icon(Icon.Settings), b => press(CardAction.Settings, b)) { Width = 24, Height = 24 },
-            close);
+        labels.Add(keys => close.ToolTip = keys.Titled("Close", Command.CardClose));
+        var tools = Make.Row(2, new Btn("Settings", new Icon(Icon.Settings), b => press(CardAction.Settings, b)) { Width = 24, Height = 24 }, close);
+        tools.VerticalAlignment = VerticalAlignment.Center;
         DockPanel.SetDock(tools, Dock.Right);
 
-        var row = new Grid();
-        foreach (var (action, name, title, command, icon) in Buttons)
+        var row = Make.Row(8);
+        foreach (var (action, name, command, icon) in Buttons)
         {
-            if (row.Children.Count > 0) row.ColumnDefinitions.Add(new() { Width = new(2) });
-            row.ColumnDefinitions.Add(new());
-            var key = Make.KeyName("");
-            var b = new Btn(title, Make.Column(3, new Icon(icon), Make.Text(name, 11, 14.3), key), at => press(action, at)) { Height = 56 };
-            labels.Add((keys, held) =>
-            {
-                key.Text = keys.Label(command);
-                b.ToolTip = keys.Titled(title, command);
-                // Lit while pressing it would work, as a key without Ctrl only does for a moment.
-                key.Paint(TextBlock.ForegroundProperty, keys[command] is { } k && (held == CardKeys.All || (held == CardKeys.NotTyped && !k.Types)) ? "ink" : "ink-faint");
-            });
-            SetColumn(b, row.ColumnDefinitions.Count - 1);
-            row.Children.Add(b);
+            var b = new Btn(name, new Icon(icon), at => press(action, at)) { Width = 36, Height = 36, Tile = true };
+            ToolTipService.SetPlacement(b, PlacementMode.Top);
+            labels.Add(keys => b.ToolTip = keys.Titled(name, command));
+            row.With(b, 8);
         }
-        Children.Add(Make.Panel(Make.Column(8, picture, new DockPanel { Height = 24, Children = { tools, status } }, row), new(12), out edge));
+        Children.Add(Make.Panel(Make.Column(10, picture, status, new DockPanel { Children = { tools, row } }), new(12), out edge));
         System.Windows.Automation.AutomationProperties.SetName(this, "Screenshot");
         MouseEnter += (_, _) => timer.Stop();
         MouseLeave += (_, _) => Wait();
@@ -76,8 +67,8 @@ internal sealed class PreviewCard : Grid
         };
     }
 
-    /// <summary>Shows the shortcuts, and which of them would work now.</summary>
-    public void Relabel(CardKeys held) { foreach (var l in labels) l(settings.Keys, held); }
+    /// <summary>Names the shortcuts in the tooltips, as they are set now.</summary>
+    public void Relabel() { foreach (var l in labels) l(settings.Keys); }
 
     /// <summary>Set while the capture screen covers the cards.</summary>
     public bool Paused { get; set; }
@@ -85,10 +76,15 @@ internal sealed class PreviewCard : Grid
     /// <summary>The card that the keys act on.</summary>
     public bool Marked { set => edge.Paint(Border.BorderBrushProperty, value ? "ember" : "line-strong"); }
 
-    /// <summary><c>isSafe</c> says the picture has been copied, saved or pinned, so the card may go.</summary>
+    /// <summary>
+    /// Only news that someone couldn't guess, such as a copy that failed. <c>isSafe</c> says the picture has been copied, saved or pinned, so the card may go.
+    /// </summary>
     public void Say(string text, bool isSafe)
     {
         status.Text = text;
+        status.Visibility = text == "" ? Visibility.Collapsed : Visibility.Visible;
+        // Everything round it can otherwise keep the size it had while this was hidden.
+        for (DependencyObject at = status; at is UIElement e && at != Parent; at = VisualTreeHelper.GetParent(at)) e.InvalidateMeasure();
         safe |= isSafe;
         if (!IsMouseOver) Wait();
     }
@@ -170,7 +166,6 @@ internal sealed class CardsWindow : OwnWindow
         if (keys == held) return;
         held = keys;
         Hovered?.Invoke(keys);
-        foreach (var c in cards.Values) c.Relabel(keys);
     }
 
     private void Mark()
@@ -185,12 +180,12 @@ internal sealed class CardsWindow : OwnWindow
         var card = new PreviewCard(image, width, height, settings, () => popover.Open, (action, from) => Press(id, action, from)) { Paused = capturing };
         card.MouseEnter += (_, _) => Mark();
         cards[id] = card;
-        card.Relabel(held);
+        card.Relabel();
         stack.With(card, 8);
         Fit();
     }
 
-    public void Say(string id, string text, bool safe) => cards.GetValueOrDefault(id)?.Say(text, safe);
+    public void Say(string id, string text, bool safe) { cards.GetValueOrDefault(id)?.Say(text, safe); Fit(); }
     public void Hide(string id) { popover.Close(); cards.GetValueOrDefault(id)?.Hide(); Fit(); }
     public void Show(string id) { cards.GetValueOrDefault(id)?.Show(); Fit(); }
 
@@ -222,7 +217,7 @@ internal sealed class CardsWindow : OwnWindow
     }
 
     /// <summary>Gives every card its full time again.</summary>
-    private void Restart() { foreach (var c in cards.Values) { c.Wait(); c.Relabel(held); } }
+    private void Restart() { foreach (var c in cards.Values) { c.Wait(); c.Relabel(); } }
 
     public bool Capturing
     {
@@ -239,6 +234,7 @@ internal sealed class CardsWindow : OwnWindow
 
     private void Fit()
     {
+        stack.InvalidateMeasure();
         stack.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
         var s = stack.DesiredSize;
         // A window that goes from under the pointer never says the pointer left.

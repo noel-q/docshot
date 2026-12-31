@@ -1,10 +1,13 @@
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Markup;
 using System.Windows.Media;
+using DocShot.Core;
 using Microsoft.Win32;
 
 namespace DocShot.Ui;
 
-/// <summary>The Quiet design tokens DocShot for Windows uses, from the Mac app's QuietTokens.swift. They follow Windows' light or dark setting.</summary>
+/// <summary>The Quiet design tokens DocShot for Windows uses, from the Mac app's QuietTokens.swift. The accent can be anyone's own.</summary>
 internal static class Theme
 {
     public const double RadiusXs = 6, RadiusSm = 10, RadiusMd = 14;
@@ -28,19 +31,70 @@ internal static class Theme
 
     public static SolidColorBrush Solid(string hex) => Solid(Convert.ToUInt32(hex[1..], 16) << 8 | 0xff);
 
-    public static void Follow()
-    {
-        Load();
-        SystemEvents.UserPreferenceChanged += (_, e) => { if (e.Category == UserPreferenceCategory.General) Application.Current.Dispatcher.BeginInvoke(() => Load()); };
-    }
-
     public static bool IsDark { get; private set; }
+    /// <summary>What an accent starts as when none has been chosen.</summary>
+    public static string UsualAccent => IsDark ? "#f59b42" : "#bd4509";
 
-    public static void Load(bool? dark = null)
+    /// <summary>Uses what the settings ask for from now on, and what Windows does when that is what they ask for.</summary>
+    public static void Follow(Settings settings)
     {
-        IsDark = dark ?? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0;
-        foreach (var (name, inDark, inLight) in Tokens) Application.Current.Resources[name] = Solid(IsDark ? inDark : inLight);
+        Application.Current.Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(ToolTips));
+        // They would otherwise take a second, which is long when icons are all there is to go by.
+        ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement), new FrameworkPropertyMetadata(350));
+        Load(settings.Theme, settings.Accent);
+        settings.Changed += () => Load(settings.Theme, settings.Accent);
+        SystemEvents.UserPreferenceChanged += (_, e) =>
+        {
+            if (e.Category == UserPreferenceCategory.General) Application.Current.Dispatcher.BeginInvoke(() => Load(settings.Theme, settings.Accent));
+        };
     }
+
+    private static (bool Dark, string? Accent)? loaded;
+
+    public static void Load(ThemeChoice choice, string? accent = null)
+    {
+        var dark = choice == ThemeChoice.System
+            ? Registry.GetValue(@"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize", "AppsUseLightTheme", 1) is 0
+            : choice == ThemeChoice.Dark;
+        if (loaded == (dark, accent)) return;
+        loaded = (dark, accent);
+        IsDark = dark;
+        var resources = Application.Current.Resources;
+        foreach (var (name, inDark, inLight) in Tokens) resources[name] = Solid(IsDark ? inDark : inLight);
+        if (accent is not null)
+        {
+            resources["ember"] = Solid(accent);
+            resources["ember-hover"] = Solid(Colour.Mixed(accent, Colour.ReadableOn(accent) == "#ffffff" ? "#ffffff" : "#000000", 0.14));
+            resources["on-accent"] = Solid(Colour.ReadableOn(accent));
+        }
+        // Some parts draw themselves, and only do it again when told to.
+        foreach (Window w in Application.Current.Windows) Redraw(w);
+        Changed?.Invoke();
+    }
+
+    public static event Action? Changed;
+
+    private static void Redraw(DependencyObject at)
+    {
+        (at as UIElement)?.InvalidateVisual();
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) Redraw(VisualTreeHelper.GetChild(at, i));
+    }
+
+    private const string ToolTips = """
+        <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+          <Style TargetType="ToolTip">
+            <Setter Property="Foreground" Value="{DynamicResource ink}"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="12"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Template"><Setter.Value>
+              <ControlTemplate TargetType="ToolTip">
+                <Border Background="{DynamicResource surface-raised}" BorderBrush="{DynamicResource line-strong}" BorderThickness="1" CornerRadius="6" Padding="9,5,9,6" Margin="0,0,0,4">
+                  <ContentPresenter/>
+                </Border>
+              </ControlTemplate>
+            </Setter.Value></Setter>
+          </Style>
+        </ResourceDictionary>
+        """;
 
     public static Brush Get(string token) => (Brush)Application.Current.Resources[token];
 

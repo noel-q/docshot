@@ -271,6 +271,21 @@ public class SettingsTests
     }
 }
 
+public class AppearanceTests
+{
+    [Fact] public void The_theme_follows_Windows_and_the_accent_is_our_own_unless_changed()
+    {
+        foreach (var text in new[] { null, "{}", """{"theme":"blue","accent":"red"}""", """{"theme":5,"accent":7}""" })
+            Assert.Equal((ThemeChoice.System, null), (Settings.Read(text).Theme, Settings.Read(text).Accent));
+        var s = Settings.Read("""{"theme":"dark","accent":"#1aa7ff"}""");
+        Assert.Equal((ThemeChoice.Dark, "#1aa7ff"), (s.Theme, s.Accent));
+    }
+    [Fact] public void Colours_mix_part_of_the_way()
+    {
+        Assert.Equal("#808080", Colour.Mixed("#000000", "#ffffff", 0.5)); Assert.Equal("#123456", Colour.Mixed("#123456", "#ffffff", 0));
+    }
+}
+
 public class JustDrawnTests : SessionTest
 {
     [Fact] public void Is_selected_and_the_next_one_takes_over()

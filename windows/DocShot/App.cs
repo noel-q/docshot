@@ -59,7 +59,7 @@ internal sealed class App
 
     private App()
     {
-        Theme.Follow();
+        Theme.Follow(settings);
         try { startUp.Repair(); } catch (Exception e) when (e is UnauthorizedAccessException or IOException or System.Security.SecurityException) { Log.Write(e.Message); }
         shortcuts = new(system);
         screen = new(settings, (capture, marks) => Try(() => Ended(capture, marks)));
@@ -68,7 +68,7 @@ internal sealed class App
         screen.Park();
         cards.Show();
         cards.Vanish();
-        cards.Act += (id, action) => Try(() => After(action, id));
+        cards.Act += (id, action) => Try(() => After(action, id, fromCard: true));
         cards.Hovered += held => shortcuts.Card = held;
         cards.OpenSettings += OpenSettings;
         shortcuts.Pressed += command =>
@@ -284,7 +284,8 @@ internal sealed class App
         if (captures.Remove(id, out var capture) && !busy.Contains(capture)) capture.Image.Dispose();
         Tidy();
     }
-    private async Task After(CardAction action, string id)
+    /// <summary><c>fromCard</c> is a choice made on the card, which has then done its job and goes.</summary>
+    private async Task After(CardAction action, string id, bool fromCard = false)
     {
         if (!captures.TryGetValue(id, out var capture)) return;
         if (action == CardAction.Close) { Discard(id); return; }
@@ -303,27 +304,25 @@ internal sealed class App
         {
             if (action == CardAction.Copy)
             {
-                cards.Say(id, "Copying…", false);
-                await Task.Run(() => ClipboardImage.Copy(system.Handle, capture.Image, ClipboardImage.Png(capture.Image)));
+                await Task.Run(() => ClipboardImage.Send(system.Handle, capture.Image, ClipboardImage.Png(capture.Image)));
                 Log.Write("copied");
-                cards.Say(id, "Copied to the clipboard", true);
+                if (fromCard) Discard(id); else cards.Say(id, "", true);
             }
             else if (action == CardAction.Pin)
             {
                 Pin(capture);
-                cards.Say(id, "Pinned", true);
+                cards.Say(id, "", true);
             }
             else if (action == CardAction.Save)
             {
-                cards.Say(id, "Saving…", false);
                 var saved = await Save(capture.Image);
-                cards.Say(id, saved ? "Saved" : "Not saved", saved);
+                if (saved && fromCard) Discard(id); else if (saved) cards.Say(id, "", true);
             }
         }
         catch (Exception e)
         {
             Log.Write(e.ToString());
-            cards.Say(id, action == CardAction.Copy ? "Couldn’t copy. Try the Copy button" : action == CardAction.Pin ? "Couldn’t pin. Try again" : "Couldn’t save. Try again", false);
+            cards.Say(id, action == CardAction.Copy ? fromCard ? "Couldn’t copy. Try again" : "Couldn’t copy. Try the Copy button" : action == CardAction.Pin ? "Couldn’t pin. Try again" : "Couldn’t save. Try again", false);
         }
         finally
         {

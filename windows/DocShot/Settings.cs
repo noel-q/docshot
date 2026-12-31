@@ -5,6 +5,9 @@ using DocShot.Core;
 
 namespace DocShot;
 
+/// <summary>Light or dark. <c>System</c> does what Windows does.</summary>
+public enum ThemeChoice { System, Light, Dark }
+
 public sealed class Settings
 {
     public const double MinCardSeconds = 2, MaxCardSeconds = 60;
@@ -17,6 +20,9 @@ public sealed class Settings
     public bool CardStays { get; set; }
     public Keymap Keys { get; set; } = Keymap.Default;
     public Style Style { get; set; } = Style.Default;
+    public ThemeChoice Theme { get; set; }
+    /// <summary>The colour of whatever is chosen or pointed at. None is DocShot's own.</summary>
+    public string? Accent { get; set; }
 
     public event Action? Changed;
 
@@ -26,6 +32,7 @@ public sealed class Settings
         JsonObject? saved = null;
         try { saved = string.IsNullOrEmpty(text) ? null : JsonNode.Parse(text) as JsonObject; } catch (JsonException) { }
         bool Flag(string key, bool fallback) => saved?[key] is JsonValue v && v.TryGetValue(out bool on) ? on : fallback;
+        string? Text(string key) => saved?[key] is JsonValue v && v.TryGetValue(out string? text) ? text : null;
         var keys = Keymap.Read(saved?["keys"]);
         // An earlier version had only a switch for PrtScn.
         if (!Flag("usePrintScreen", true)) foreach (var c in new[] { Command.TakeRegion, Command.TakeAndDraw, Command.TakeMonitor }) keys = keys.With(c, null);
@@ -37,6 +44,8 @@ public sealed class Settings
             CardStays = Flag("cardStays", false),
             Keys = keys,
             Style = Styles.Read(saved?["style"]),
+            Theme = Text("theme") switch { "light" => ThemeChoice.Light, "dark" => ThemeChoice.Dark, _ => ThemeChoice.System },
+            Accent = Text("accent") is { } accent && Colour.IsValid(accent) ? accent : null,
         };
     }
 
@@ -56,7 +65,7 @@ public sealed class Settings
         var text = new JsonObject
         {
             ["copyAutomatically"] = CopyAutomatically, ["keepRegion"] = KeepRegion, ["cardSeconds"] = CardSeconds, ["cardStays"] = CardStays,
-            ["keys"] = Keys.Write(), ["style"] = Styles.Write(Style),
+            ["keys"] = Keys.Write(), ["style"] = Styles.Write(Style), ["theme"] = Theme.ToString().ToLowerInvariant(), ["accent"] = Accent,
         }.ToJsonString();
         try
         {

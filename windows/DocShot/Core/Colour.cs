@@ -52,6 +52,14 @@ public static partial class Colour
         return RgbToHex(Part(5), Part(3), Part(1));
     }
 
+    /// <summary>A colour moved part of the way to another, from 0 to 1.</summary>
+    public static string Mixed(string hex, string with, double part)
+    {
+        var (a, b) = (HexToRgb(hex), HexToRgb(with));
+        double Step(byte x, byte y) => x + (y - x) * part;
+        return RgbToHex(Step(a.R, b.R), Step(a.G, b.G), Step(a.B, b.B));
+    }
+
     /// <summary>Black or white, whichever reads better on the colour.</summary>
     public static string ReadableOn(string hex)
     {

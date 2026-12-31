@@ -36,7 +36,7 @@ screenshot, on the capture screen and on the card.
   other app. Ones that would only be awkward, such as Ctrl+Q, are allowed after a warning.
 - If another app has a shortcut, settings says so.
 - The card can use a key by itself, such as C. The app in use still has the keyboard then, so DocShot takes such a key only
-  for four seconds after the pointer moves over the card. The keys on the card are lit while they work.
+  for four seconds after the pointer moves over the card.
 - Esc and the arrow keys on the capture screen can't be changed, so there is always a way out.
 
 `DocShotCs.exe --capture` asks a running DocShot for a screenshot. `--capture=edit` and `--capture=monitor` match the keys
@@ -59,6 +59,11 @@ This makes `dist/DocShotCs_<version>_x64-setup.exe`. It includes .NET, so nothin
 - Running a newer one over an older one updates it, closing DocShot first. Raise `Version` in `DocShot.csproj` each time.
 - Uninstall from Settings > Apps. Settings are kept.
 - As it isn't signed, Windows may say it protected your PC: choose **More info**, then **Run anyway**.
+
+The theme can be light, dark or the same as Windows, and the accent any colour. Both apply everywhere at once.
+
+After a capture, a card shows icons for what to do with it; pointing at one says what it does and its shortcut. Copying or saving
+from the card closes it.
 
 ## Work on it
 

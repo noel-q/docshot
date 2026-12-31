@@ -57,6 +57,7 @@ internal sealed class SettingsWindow : Window
         FontFamily = new(TextPainter.FontFamily);
         FontSize = 12;
         UseLayoutRounding = true;
+        popover = new(over, root);
         this.Paint(BackgroundProperty, "surface").Paint(ForegroundProperty, "ink");
         Resources.MergedDictionaries.Add((ResourceDictionary)XamlReader.Parse(Look));
 
@@ -66,18 +67,25 @@ internal sealed class SettingsWindow : Window
         general.Children.Add(startsWithWindows);
         general.Children.Add(new SettingsPanel(settings, reachable: true));
         page.Children.Add(general);
+        page.Children.Add(Heading("Appearance", null));
+        page.Children.Add(Themes());
+        page.Children.Add(Accents());
         page.Children.Add(Heading("Take a screenshot", "These work in any app."));
         Add(page, Scope.Anywhere);
         page.Children.Add(Heading("On the capture screen", "Esc goes back a step and the arrow keys nudge, whatever you choose here."));
         Add(page, Scope.Capture);
         page.Children.Add(Heading("After a screenshot",
-            "These work while the pointer is on the card. You can use a key by itself, such as C. As other apps need those for typing, they only work for a few seconds after you move the pointer over the card. The keys on the card are lit while they work."));
+            "These work while the pointer is on the card. You can use a key by itself, such as C. As other apps need those for typing, they only work for a few seconds after you move the pointer over the card."));
         Add(page, Scope.Card);
         page.Children.Add(new Btn("Every shortcut back to the usual one", Make.Text("Reset every shortcut"), _ => ResetAll())
         {
             Height = 30, Padding = new(12, 0, 12, 0), Margin = new(0, 20, 0, 0), HorizontalAlignment = HorizontalAlignment.Left, Ink = "ink", Outlined = true, Reachable = true,
         });
-        Content = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        var scroll = new ScrollViewer { Content = page, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
+        scroll.ScrollChanged += (_, e) => { if (e.VerticalChange != 0) popover.Close(); };
+        root.Children.Add(scroll);
+        root.Children.Add(over);
+        Content = root;
 
         PreviewKeyDown += (_, e) => { if (recording is not null) { e.Handled = true; Heard(e); } };
         // Windows only says when Print Screen is let go.
@@ -87,15 +95,90 @@ internal sealed class SettingsWindow : Window
         Activated += (_, _) => startsWithWindows.On = startUp.IsOn;
         settings.Changed += Show;
         shortcuts.Changed += Show;
-        Closed += (_, _) => { Stop(); settings.Changed -= Show; shortcuts.Changed -= Show; };
+        Theme.Changed += ShowTheme;
+        Closed += (_, _) => { Theme.Changed -= ShowTheme; if (saveSoon.IsEnabled) { saveSoon.Stop(); settings.Save(); } Stop(); settings.Changed -= Show; shortcuts.Changed -= Show; };
         Show();
     }
 
-    protected override unsafe void OnSourceInitialized(EventArgs e)
+    protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        ShowTheme();
+    }
+
+    // Appearance
+
+    private static readonly (string Name, string Hex)[] AccentIdeas =
+        [("Blue", "#1aa7ff"), ("Teal", "#1fb8a6"), ("Green", "#4caf50"), ("Yellow", "#f2cc1a"), ("Red", "#e63333"), ("Pink", "#ec5f9f"), ("Purple", "#9b6cf0")];
+
+    private readonly Grid root = new();
+    private readonly Canvas over = new();
+    private readonly Popover popover;
+    /// <summary>Puts the theme's choices right after a change.</summary>
+    private readonly List<Action> appearance = [];
+    /// <summary>Dragging through colours would otherwise save dozens of times a second.</summary>
+    private readonly System.Windows.Threading.DispatcherTimer saveSoon = new() { Interval = TimeSpan.FromMilliseconds(300) };
+
+    private unsafe void ShowTheme()
+    {
         var dark = Theme.IsDark ? 1 : 0;
-        Native.DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20, &dark, 4);
+        if (new WindowInteropHelper(this).Handle is var window and not 0) Native.DwmSetWindowAttribute(window, 20, &dark, 4);
+        foreach (var show in appearance) show();
+    }
+
+    private static DockPanel Labelled(string name, UIElement choices)
+    {
+        var label = Make.Text(name, 13, 18);
+        label.HorizontalAlignment = HorizontalAlignment.Left;
+        DockPanel.SetDock(choices, Dock.Right);
+        return new() { Margin = new(0, 3, 0, 3), Children = { choices, label } };
+    }
+
+    private DockPanel Themes()
+    {
+        var row = Make.Row(4);
+        foreach (var choice in new[] { ThemeChoice.System, ThemeChoice.Light, ThemeChoice.Dark })
+        {
+            var b = new Btn(choice == ThemeChoice.System ? "The same as Windows" : $"Always {choice.ToString().ToLowerInvariant()}", Make.Text(choice.ToString()), _ => { settings.Theme = choice; settings.Save(); ShowTheme(); })
+            {
+                Height = 28, Padding = new(12, 0, 12, 0), Ink = "ink", Outlined = true, Reachable = true,
+            };
+            appearance.Add(() => b.On = settings.Theme == choice);
+            row.With(b, 4);
+        }
+        return Labelled("Theme", row);
+    }
+
+    private DockPanel Accents()
+    {
+        saveSoon.Tick += (_, _) => { saveSoon.Stop(); settings.Save(); };
+        var row = Make.Row(2);
+        void Idea(string name, Func<string> hex, string? value)
+        {
+            var dot = new Swatch(16, 16, 8, hex());
+            row.With(new Btn(name, dot, _ => UseAccent(value)) { Width = 24, Height = 28, Plain = true, Reachable = true }, 2);
+            appearance.Add(() => { dot.Hex = hex(); dot.Ringed = settings.Accent == value; });
+        }
+        Idea("DocShot’s own", () => Theme.UsualAccent, null);
+        foreach (var (name, hex) in AccentIdeas) Idea(name, () => hex, hex);
+        var chip = new Swatch(22, 18, 5, Theme.UsualAccent);
+        appearance.Add(() => chip.Hex = settings.Accent ?? Theme.UsualAccent);
+        AnyAccent = new("Any colour", Make.Row(6, chip, new Icon(Ui.Icon.Chevron, 10, 2.4)), by => popover.Toggle(by, () =>
+            new ColourPicker(new() { Value = settings.Accent ?? Theme.UsualAccent, Change = (value, _) => UseAccent(value) }))) { Height = 28, Padding = new(6, 0, 6, 0), Reachable = true };
+        row.With(AnyAccent, 6);
+        return Labelled("Accent colour", row);
+    }
+
+    internal Btn AnyAccent { get; private set; } = null!;
+
+    /// <summary>Shown at once everywhere, and saved when it stops changing.</summary>
+    internal void UseAccent(string? hex)
+    {
+        settings.Accent = hex;
+        Theme.Load(settings.Theme, hex);
+        ShowTheme();
+        saveSoon.Stop();
+        saveSoon.Start();
     }
 
     private static StackPanel Heading(string text, string? note)

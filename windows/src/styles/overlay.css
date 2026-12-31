@@ -32,7 +32,7 @@ button[aria-pressed="true"] { background: var(--selection); color: var(--ink); }
 button:disabled, .options [inert] { opacity: .35; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-faint); }
-.tool { width: 34px; height: 40px; }
+.tool { min-width: 34px; height: 40px; padding: 0 3px; }
 .picker .tool { height: 28px; }
 .choice { grid-auto-flow: column; align-items: center; gap: 5px; min-width: 30px; height: 28px; padding: 0 var(--space-2); }
 .done { height: 40px; padding: 0 var(--space-3); font-weight: 600; color: var(--ink); }
@@ -105,3 +105,26 @@ kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-faint); }
   position: absolute; inset: 0 auto auto 0; border: 0; outline: 1px dashed var(--ember); outline-offset: 4px; background: transparent;
   resize: none; overflow: hidden; white-space: pre; user-select: text; field-sizing: content; min-width: 8px;
 }
+
+kbd.lit { color: var(--ink); }
+.more { justify-self: start; margin: 0 calc(var(--space-2) * -1) calc(var(--space-1) * -1); }
+
+/* The settings window. */
+body.settings { overflow-y: auto; background: var(--surface); color: var(--ink); }
+body.settings::-webkit-scrollbar { width: 12px; }
+body.settings::-webkit-scrollbar-thumb { background: var(--control-edge); background-clip: padding-box; border: 3px solid transparent; border-radius: 6px; }
+.page { padding: 0 20px 24px 24px; }
+.page > .boxed { margin-top: 20px; height: 30px; }
+.heading { margin: 20px 0 8px; }
+.heading h2 { font: 600 15px/20px "Segoe UI", system-ui, sans-serif; }
+.heading .note { margin-top: 2px; color: var(--ink-muted); line-height: 17px; }
+.shortcut { display: grid; grid-template-columns: 1fr 28px auto 28px; align-items: center; gap: 0 4px; padding: 3px 0; }
+.shortcut .name { font-size: 13px; }
+.shortcut > button { height: 28px; }
+.shortcut svg { width: 14px; height: 14px; }
+.shortcut .keys { min-width: 128px; justify-content: center; }
+.shortcut .message, .shortcut .answers { grid-column: 1 / -1; }
+.shortcut .message { color: var(--danger); }
+.answers { display: flex; gap: var(--space-2); }
+.answers:not(:empty) { margin: 6px 0 4px; }
+.boxed { color: var(--ink); border: 1px solid var(--control-edge); border-radius: var(--radius-xs); }

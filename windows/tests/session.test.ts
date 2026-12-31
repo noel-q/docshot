@@ -4,6 +4,7 @@ import type { Point } from '../src/core/geometry.ts'
 import { corners, markHandles, stepLabel, stepNumber } from '../src/core/marks.ts'
 import { CaptureSession, type Mods, type Setup } from '../src/core/session.ts'
 import { DEFAULT_STYLE, OPTIONS, type Style, applies, readStyle } from '../src/core/style.ts'
+import { type Command, ENTRIES, Keymap, chordOf, parseChord, shown, types } from '../src/core/keys.ts'
 import { readSettings } from '../src/settings.ts'
 import { hexToHsv, hsvToHex, parseHex } from '../src/core/colour.ts'
 
@@ -393,19 +394,86 @@ describe('rotation', () => {
     const [, turn] = markHandles(s.marks[0]!)[0]!
     drag(s, turn, at(turn.x + 60, turn.y + 20))
     const before = corners(s.marks[0]!)[0]
-    s.key('>', { ctrl: true, shift: true })
+    s.key('.', { ctrl: true, shift: true })
     near(corners(s.marks[0]!)[0], before)
   })
 })
 
 test('Ctrl+> and Ctrl+< step through the sizes in Word, for text only', () => {
   const s = start()
-  s.key('r'); assert.equal(s.key('>', { ctrl: true, shift: true }), false)
+  s.key('r'); assert.equal(s.key('.', { ctrl: true, shift: true }), false)
   s.key('t'); s.press(at(50, 50)); s.finishText('Hi')
   const size = () => s.marks[0]!.style.textSize
-  s.key('>', { ctrl: true, shift: true }); assert.equal(size(), 28)
+  s.key('.', { ctrl: true, shift: true }); assert.equal(size(), 28)
   s.key('.', { ctrl: true }); assert.equal(size(), 36)
-  s.key('<', { ctrl: true, shift: true }); s.key(',', { ctrl: true }); assert.equal(size(), 26)
-  for (let i = 0; i < 40; i++) s.key('>', { ctrl: true })
+  s.key(',', { ctrl: true, shift: true }); s.key(',', { ctrl: true }); assert.equal(size(), 26)
+  for (let i = 0; i < 40; i++) s.key('.', { ctrl: true })
   assert.equal(size(), 120)
+})
+
+describe('shortcuts', () => {
+  const k = (text: string) => parseChord(text) ?? assert.fail(text)
+  const check = (c: Command, text: string) => Keymap.usual.check(c, k(text))
+  const find = (text: string, map = Keymap.usual) => map.find('capture', k(text))
+  test('read back as they are written', () => {
+    for (const text of ['PrtScn', 'Ctrl+Shift+Alt+S', 'Esc', 'Space', '`', 'Ctrl+.', 'F5', 'Ctrl++', '+', 'Shift+Page Up', 'Del']) assert.equal(shown(k(text)), text)
+    for (const text of ['', 'Ctrl+', 'Ctrl+Shift+', 'Banana', 'F25']) assert.equal(parseChord(text), null)
+  })
+  test('the usual ones are allowed and never clash', () => {
+    for (const e of ENTRIES) assert.equal(Keymap.usual.check(e.command, e.usual), null)
+  })
+  test('a card can use a key by itself, even one a tool uses', () => {
+    assert.equal(check('cardCopy', 'C'), null); assert.equal(check('cardAgain', 'R'), null)
+    for (const text of ['C', 'Shift+C', 'Space']) assert.ok(types(k(text)), text)
+    for (const text of ['Ctrl+C', 'Esc', 'F5', 'PrtScn', 'Alt+C']) assert.ok(!types(k(text)), text)
+  })
+  test('a key already in use says what for, and moves only when told to', () => {
+    const problem = check('arrow', 'R')
+    assert.equal(problem?.other, 'rectangle'); assert.equal(problem.blocked, false)
+    const map = Keymap.usual.with('arrow', k('R'))
+    assert.equal(map.label('arrow'), 'R'); assert.equal(map.label('rectangle'), '')
+  })
+  test('one that works anywhere clashes with the capture screen and the card', () => {
+    for (const c of ['cardCopy', 'blur'] as const) assert.equal(check(c, 'Ctrl+Shift+Alt+S')?.other, 'takeRegionToo')
+    const map = Keymap.usual.with('takeRegion', k('Ctrl+C'))
+    assert.equal(map.get('copy'), null); assert.equal(map.get('cardCopy'), null)
+  })
+  test('taking a screenshot never steals a key people type with', () => {
+    for (const text of ['C', 'Shift+C', 'Space', 'Enter', 'Esc', 'Left']) assert.ok(check('takeRegion', text)?.blocked, text)
+    for (const text of ['Ctrl+Q', 'F5', 'Alt+Q']) assert.equal(check('takeRegion', text)?.blocked, false, text)
+    for (const text of ['Pause', 'Ctrl+Shift+4', 'Ctrl+Alt+Q', 'Ctrl+F5']) assert.equal(check('takeRegion', text), null, text)
+    assert.equal(Keymap.usual.with('takeRegion', k('C')), Keymap.usual)
+  })
+  test("Windows' keys and the ways out stay put", () => {
+    for (const c of ['takeRegion', 'arrow', 'cardCopy'] as const) for (const text of ['Alt+Tab', 'Alt+F4', 'Ctrl+Alt+Del', 'Ctrl+Shift+Esc']) assert.ok(check(c, text)?.blocked, text)
+    assert.ok(check('arrow', 'Esc')?.blocked); assert.ok(check('arrow', 'Shift+Up')?.blocked); assert.ok(check('takeRegion', 'F12')?.blocked)
+    assert.equal(check('cardClose', 'Esc'), null)
+  })
+  test('changed keys work on the capture screen, and the old ones stop', () => {
+    const s = start({ keys: Keymap.usual.with('arrow', k('Q')).with('undo', k('Ctrl+U')) })
+    assert.equal(s.key('a'), false); s.key('q'); assert.equal(s.tool, 'arrow')
+    drag(s, at(10, 10), at(200, 100)); assert.equal(s.key('z', { ctrl: true }), false); s.key('u', { ctrl: true }); assert.equal(s.marks.length, 0)
+  })
+  test('spare keys give way to anything they are set for', () => {
+    assert.equal(find('E'), 'ellipse'); assert.equal(find('Ctrl+Shift+Z'), 'redo')
+    assert.equal(find('E', Keymap.usual.with('eyedropper', k('E'))), 'eyedropper')
+    assert.equal(find('E', Keymap.usual.with('ellipse', null)), null)
+  })
+  test('Shift makes no difference unless a shortcut asks for it', () => {
+    assert.equal(find('Shift+R'), 'rectangle')
+    const map = Keymap.usual.with('arrow', k('Shift+R'))
+    assert.equal(find('Shift+R', map), 'arrow'); assert.equal(find('R', map), 'rectangle')
+  })
+  test('changes survive being saved, even a swap', () => {
+    const map = Keymap.usual.with('arrow', k('R')).with('rectangle', k('A')).with('cardCopy', k('C')).with('takeMonitor', null)
+    const back = readSettings(JSON.stringify({ keys: map })).keys
+    for (const e of ENTRIES) assert.equal(back.label(e.command), map.label(e.command))
+    assert.equal(Object.keys(map.toJSON()).length, 4)
+  })
+  test('damaged or clashing saved keys do no harm', () => {
+    const map = readSettings('{"keys":{"arrow":"Banana","line":5,"takeRegion":"C","blur":"Q","redact":"Q","nonsense":"X"}}').keys
+    assert.deepEqual([map.label('arrow'), map.label('line'), map.label('takeRegion')], ['A', 'L', 'PrtScn'])
+    assert.equal((['blur', 'redact'] as const).filter(c => map.label(c) === 'Q').length, 1)
+    assert.equal(chordOf('Q').key, 'q')
+  })
 })

@@ -38,6 +38,8 @@ export function demoHost(): Host {
         if (e.key === 'F8') { e.preventDefault(); press(e.shiftKey ? 'edit' : e.ctrlKey ? 'monitor' : 'region') } else stack.keydown(e)
       })
     },
+    // A page only hears its own keys.
+    useKeys: () => {},
     // The page itself shows and hides the capture screen.
     reveal: async () => {},
     conceal: async () => {},

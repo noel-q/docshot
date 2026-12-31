@@ -1,10 +1,13 @@
-import { element, slider } from './dom.ts'
+import { button, element, slider } from './dom.ts'
 import { CARD_SECONDS, type Settings } from './settings.ts'
 
 type Flag = 'copyAutomatically' | 'keepRegion' | 'cardStays'
 
-/** The settings, for the panel that opens from the toolbar and from a card. `changed` saves and applies them. */
-export function settingsPanel(settings: Settings, changed: () => void): HTMLElement {
+/**
+ * The settings, for the panel that opens from the toolbar and from a card. `changed` saves and applies them.
+ * With `openAll` there is a way to the window with every setting.
+ */
+export function settingsPanel(settings: Settings, changed: () => void, openAll?: () => void): HTMLElement {
   const check = (label: string, key: Flag): HTMLElement => {
     const row = document.createElement('label'), box = document.createElement('input')
     row.className = 'check'; box.type = 'checkbox'; box.checked = settings[key]; row.append(box, label)
@@ -15,9 +18,11 @@ export function settingsPanel(settings: Settings, changed: () => void): HTMLElem
   const show = (): void => { seconds.element.hidden = settings.cardStays }
   seconds.show(settings.cardSeconds)
   show()
-  return element('checks',
+  const panel = element('checks',
     check('Copy to the clipboard automatically', 'copyAutomatically'),
     check('Keep the region open after selecting it', 'keepRegion'),
     check('Keep the card until I close it', 'cardStays'),
     seconds.element)
+  if (openAll) panel.append(button('Every setting, with shortcuts', 'All settings and shortcuts…', openAll, 'choice more'))
+  return panel
 }

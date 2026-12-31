@@ -1,21 +1,47 @@
 import { invoke } from '@tauri-apps/api/core'
 import { emitTo, listen } from '@tauri-apps/api/event'
-import { CardStack } from './card-stack.ts'
+import { CardStack, cardAction } from './card-stack.ts'
 import { $ } from './dom.ts'
-import type { CardAction } from './preview-card.ts'
-import type { CardMessage } from './tauri-host.ts'
+import { type Command, types } from './core/keys.ts'
+import type { HeldKeys } from './preview-card.ts'
+import { sharedSettings } from './settings.ts'
+import { type CardMessage, holdKeys } from './tauri-host.ts'
 
 /** The window in the corner that holds the cards. It is only ever as big as they are. */
 const stack = new CardStack((id, action) => void emitTo('overlay', 'card-action', { id, action }), fit)
 const cards = $('cards'), MARGIN = 16
 
-let over = false
+stack.openAll = () => void invoke('open_settings')
+const settings = sharedSettings(() => hold(held))
+let over = false, held: HeldKeys = 'none', still: ReturnType<typeof setTimeout> | undefined
+/** How long a key that people type with works for, once the pointer stops moving. */
+const TYPED_KEYS_MS = 4000
+
 /** The card's keys work only while the pointer is on it, so the app in use keeps its own. */
 function hover(now: boolean): void {
-  if (now !== over) { over = now; void invoke('card_hover', { over }) }
+  if (now === over) return
+  over = now
+  clearTimeout(still)
+  hold(now ? 'notTyped' : 'none')
+}
+function hold(now: HeldKeys): void {
+  held = now
+  void holdKeys('card', settings.keys, c => now === 'all' || (now === 'notTyped' && !types(c)))
+  stack.relabel(now)
 }
 cards.addEventListener('pointerenter', () => hover(true))
 cards.addEventListener('pointerleave', () => hover(false))
+// A key without Ctrl or Alt is one people type with, and the app in use still has the keyboard. So it is only taken for a few
+// seconds after the pointer moves over a card, and never because a card appeared under a pointer at rest.
+let last = ''
+addEventListener('pointermove', e => {
+  const at = `${e.screenX} ${e.screenY}`, moved = last !== '' && at !== last
+  last = at
+  if (!over || !moved) return
+  clearTimeout(still)
+  still = setTimeout(() => { if (over) hold('notTyped') }, TYPED_KEYS_MS)
+  if (held !== 'all') hold('all')
+})
 
 function fit(): void {
   const r = $('cards').getBoundingClientRect(), scale = devicePixelRatio
@@ -35,7 +61,7 @@ void listen<CardMessage>('card', ({ payload: m }) => {
   } else if (m.do === 'say') stack.say(m.id, m.text, m.safe)
   else stack[m.do](m.id)
 })
-void listen<CardAction>('card-key', e => stack.key(e.payload))
+void listen<Command>('card-key', e => stack.key(cardAction(e.payload)))
 // Time behind the capture screen doesn't count towards a card's time.
 void listen<boolean>('capturing', e => {
   document.body.classList.toggle('capturing', e.payload)

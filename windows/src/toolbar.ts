@@ -1,6 +1,7 @@
 import { COLOURS, colourPicker } from './colour-picker.ts'
 import type { Action, CaptureSession, Tool } from './core/session.ts'
 import { LIMITS, type NumberOption, OPTIONS, type Option, type Style, applies } from './core/style.ts'
+import type { Command } from './core/keys.ts'
 import type { MarkKind } from './core/marks.ts'
 import { ICONS, Popover, button, element, icon, slider } from './dom.ts'
 import { settingsPanel } from './settings-panel.ts'
@@ -8,21 +9,21 @@ import type { Settings } from './settings.ts'
 
 type ColourOption = 'colour' | 'fill' | 'textFill' | 'textBorder'
 
-const TOOLS: [Tool, string, string, string][] = [
-  ['region', 'Region', 'Tab', '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>'],
-  ['select', 'Select', 'V', '<path d="M5 3l10 6-4.4 1.2L8 15z"/>'],
-  ['rectangle', 'Rectangle', 'R', '<rect x="3" y="5" width="14" height="10"/>'],
-  ['ellipse', 'Ellipse', 'O', '<ellipse cx="10" cy="10" rx="7" ry="5.5"/>'],
-  ['arrow', 'Arrow', 'A', '<path d="M4 16L16 4M9 4h7v7"/>'],
-  ['line', 'Line', 'L', '<path d="M4 16L16 4"/>'],
-  ['pen', 'Pen', 'F', '<path d="M3 14c3-9 5-9 6-4s3 5 8-4"/>'],
-  ['text', 'Text', 'T', '<path d="M4 6V4h12v2M10 4v12M8 16h4"/>'],
-  ['step', 'Step number', 'N', '<circle cx="10" cy="10" r="7"/><path d="M8.5 8L10.5 6.7V13.5"/>'],
-  ['highlight', 'Highlight', 'H', '<path d="M6 11l6-7 4 3.5-6 7H6zM3 17h14"/>'],
-  ['redact', 'Redact', 'X', '<rect x="3" y="6" width="14" height="8" fill="currentColor"/>'],
-  ['blur', 'Blur (can sometimes be undone; use Redact to hide secrets)', 'B', '<path d="M10 3c3 4 5 6 5 9a5 5 0 01-10 0c0-3 2-5 5-9z"/>'],
-  ['pixelate', 'Pixelate (can sometimes be undone; use Redact to hide secrets)', 'P', '<path d="M3 3h5v5H3zM12 3h5v5h-5zM8 8h4v4H8zM3 12h5v5H3zM12 12h5v5h-5z"/>'],
-  ['eyedropper', 'Pick a colour from the screen', 'I', ICONS.dropper],
+const TOOLS: [Tool, string, string][] = [
+  ['region', 'Region', '<path d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4"/>'],
+  ['select', 'Select', '<path d="M5 3l10 6-4.4 1.2L8 15z"/>'],
+  ['rectangle', 'Rectangle', '<rect x="3" y="5" width="14" height="10"/>'],
+  ['ellipse', 'Ellipse', '<ellipse cx="10" cy="10" rx="7" ry="5.5"/>'],
+  ['arrow', 'Arrow', '<path d="M4 16L16 4M9 4h7v7"/>'],
+  ['line', 'Line', '<path d="M4 16L16 4"/>'],
+  ['pen', 'Pen', '<path d="M3 14c3-9 5-9 6-4s3 5 8-4"/>'],
+  ['text', 'Text', '<path d="M4 6V4h12v2M10 4v12M8 16h4"/>'],
+  ['step', 'Step number', '<circle cx="10" cy="10" r="7"/><path d="M8.5 8L10.5 6.7V13.5"/>'],
+  ['highlight', 'Highlight', '<path d="M6 11l6-7 4 3.5-6 7H6zM3 17h14"/>'],
+  ['redact', 'Redact', '<rect x="3" y="6" width="14" height="8" fill="currentColor"/>'],
+  ['blur', 'Blur (can sometimes be undone; use Redact to hide secrets)', '<path d="M10 3c3 4 5 6 5 9a5 5 0 01-10 0c0-3 2-5 5-9z"/>'],
+  ['pixelate', 'Pixelate (can sometimes be undone; use Redact to hide secrets)', '<path d="M3 3h5v5H3zM12 3h5v5h-5zM8 8h4v4H8zM3 12h5v5H3zM12 12h5v5h-5z"/>'],
+  ['eyedropper', 'Pick a colour from the screen', ICONS.dropper],
 ]
 
 const line = (dash: string): string => `<path d="M2 10h16" stroke-width="2.4" ${dash}/>`
@@ -55,6 +56,8 @@ export class Toolbar {
   private readonly options = element('bar options')
   private readonly doneGroup: HTMLElement[] = []
   private readonly refresh: ((s: CaptureSession) => void)[] = []
+  private readonly labels: (() => void)[] = []
+  private readonly settings: Settings
   private optionRefresh: ((style: Style) => void)[] = []
   private shownKind: MarkKind | null = null
   /** Which colour the eyedropper sets. */
@@ -64,27 +67,29 @@ export class Toolbar {
     this.root = root
     this.session = session
     this.changed = changed
+    this.settings = settings
     const bar = element('bar')
     this.options.hidden = true
     root.append(bar, this.options)
-    const act = (title: string, html: string, press: (s: CaptureSession) => void, className = 'tool'): HTMLButtonElement => {
+    const act = (title: string, html: string, press: (s: CaptureSession) => void, command?: Command, shown = true, className = 'tool'): HTMLButtonElement => {
       const b = button(title, html, () => this.act(press), className)
+      if (command) this.label(b, title, command, shown)
       bar.append(b)
       return b
     }
     const gap = (): HTMLElement => { const g = element('gap'); bar.append(g); return g }
 
-    for (const [tool, name, key, paths] of TOOLS) {
-      const b = act(`${name} (${key})`, `${icon(paths)}<kbd>${key}</kbd>`, s => {
+    for (const [tool, name, paths] of TOOLS) {
+      const b = act(name, icon(paths), s => {
         if (tool === 'eyedropper') this.target = 'colour'
         s.setTool(tool)
-      })
+      }, tool)
       this.refresh.push(s => b.setAttribute('aria-pressed', String(s.tool === tool)))
       if (tool === 'select' || tool === 'pixelate') gap()
     }
     gap()
-    const undo = act('Undo (Ctrl+Z)', icon(ICONS.undo), s => s.undo()), redo = act('Redo (Ctrl+Y)', icon(ICONS.redo), s => s.redo())
-    const back = act('Bring back the last drawings (G)', `${icon(ICONS.back)}<kbd>G</kbd>`, s => s.bringBack())
+    const undo = act('Undo', icon(ICONS.undo), s => s.undo(), 'undo', false), redo = act('Redo', icon(ICONS.redo), s => s.redo(), 'redo', false)
+    const back = act('Bring back the last drawings', icon(ICONS.back), s => s.bringBack(), 'bringBack')
     this.refresh.push(s => { undo.disabled = !s.canUndo; redo.disabled = !s.canRedo; back.hidden = !s.canBringBack })
 
     const more = button('Settings', icon(ICONS.settings), b => this.popover.toggle(b, () => settingsPanel(settings, () => {
@@ -95,11 +100,26 @@ export class Toolbar {
     act('Cancel this capture', icon(ICONS.close), s => s.cancel())
 
     this.doneGroup.push(gap())
-    const done = (action: Action, name: string, key: string, className: string): void => {
-      this.doneGroup.push(act(`${name} (${key})`, `${name}<kbd>${key}</kbd>`, s => s.finish(action), className))
+    const done = (action: Action & Command, name: string, className: string): void => {
+      this.doneGroup.push(act(name, name, s => s.finish(action), action, true, className))
     }
-    done('pin', 'Pin', 'Ctrl+P', 'done'); done('save', 'Save', 'Ctrl+S', 'done'); done('copy', 'Copy', 'Ctrl+C', 'done primary')
+    done('pin', 'Pin', 'done'); done('save', 'Save', 'done'); done('copy', 'Copy', 'done primary')
   }
+
+  /** Names a button's shortcut in its tooltip and, with `shown`, under it. */
+  private label(b: HTMLButtonElement, title: string, command: Command, shown: boolean): void {
+    const key = document.createElement('kbd')
+    if (shown) b.append(key)
+    const show = (): void => {
+      b.title = this.settings.keys.titled(title, command)
+      key.textContent = this.settings.keys.label(command)
+      key.hidden = !key.textContent
+    }
+    this.labels.push(show)
+    show()
+  }
+
+  relabel(): void { for (const show of this.labels) show() }
 
   contains(node: EventTarget | null): boolean {
     return node instanceof Element && !!node.closest('#toolbar, .popover')
@@ -159,16 +179,17 @@ export class Toolbar {
         this.optionRefresh.push(s => b.setAttribute('aria-pressed', String(s[option] === value)))
         return b
       })
-      case 'width': return [this.number('width', kind === 'step' ? 'Size' : 'Thickness', '[ and ]')]
+      case 'width': return [this.number('width', kind === 'step' ? 'Size' : 'Thickness', ['smaller', 'bigger'])]
       case 'corner': return [this.number('corner', 'Corners')]
-      case 'textSize': return [this.number('textSize', 'Size', '[ and ]')]
-      case 'strength': return [this.number('strength', 'Strength', '[ and ]')]
+      case 'textSize': return [this.number('textSize', 'Size', ['textSmaller', 'textBigger'])]
+      case 'strength': return [this.number('strength', 'Strength', ['smaller', 'bigger'])]
     }
   }
 
-  private number(option: NumberOption, label: string, keys = ''): HTMLElement {
+  private number(option: NumberOption, label: string, by?: [Command, Command]): HTMLElement {
     const s = slider(label, LIMITS[option], 1, String, (v, group) => this.set({ [option]: v }, group))
-    if (keys) s.element.title = `${label} (${keys})`
+    const keys = by?.map(c => this.settings.keys.label(c))
+    if (keys?.every(Boolean)) s.element.title = `${label} (${keys.join(' and ')})`
     this.optionRefresh.push(style => s.show(style[option]))
     return s.element
   }
@@ -183,6 +204,7 @@ export class Toolbar {
     const b = button(title, `<i></i>${label}${icon(ICONS.chevron)}`, anchor => this.popover.toggle(anchor, () => {
       const style = this.session()!.shownStyle
       return colourPicker({
+        pickTitle: this.settings.keys.titled('Pick from the screen', 'eyedropper'),
         value: style[option], allowNone: option === 'textFill' || option === 'textBorder',
         change: (value, group) => { if (value || option === 'textFill' || option === 'textBorder') this.set({ [option]: value }, group) },
         pick: () => { this.target = option; this.popover.close(); this.act(s => s.setTool('eyedropper')) },

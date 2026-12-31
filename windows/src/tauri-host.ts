@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core'
 import { emitTo, listen } from '@tauri-apps/api/event'
 import type { Point, Rect } from './core/geometry.ts'
+import { type Chord, ENTRIES, type Keymap, type Scope } from './core/keys.ts'
 import type { Host, Mode } from './host.ts'
 import type { CardAction } from './preview-card.ts'
 
@@ -21,11 +22,24 @@ function send<T>(command: string, image: OffscreenCanvas, details: Record<string
   return invoke<T>(command, new Uint8Array(data.buffer), { headers })
 }
 
+/** Asks Windows for the keys of one place, all of them or those that `wanted` picks. */
+export function holdKeys(scope: Scope, keys: Keymap, wanted: (c: Chord) => boolean = () => true): Promise<void> {
+  const list = ENTRIES.filter(e => e.scope === scope).flatMap(({ command }) => { const k = keys.get(command); return k && wanted(k) ? [{ command, ...k }] : [] })
+  return invoke('hold_keys', { group: scope, keys: list })
+}
+
 const drawn = (): Promise<void> => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(() => r())))
 
 /** The desktop app. Cards and pins live in windows of their own, and are told what to show by message. */
 export function tauriHost(): Host {
-  let shot: Shot | null = null
+  let shot: Shot | null = null, keys: Keymap | null = null
+  /** The tray names the first shortcut for a region that no other app has. */
+  const nameInTray = async (): Promise<void> => {
+    const taken = await invoke<string[]>('keys_taken')
+    const command = (['takeRegion', 'takeRegionToo'] as const).find(c => keys?.get(c) && !taken.includes(c))
+    await invoke('tray_shortcut', { shortcut: command ? keys!.label(command) : '' })
+  }
+  void listen('keys-taken', () => void nameInTray())
   const tell = (message: CardMessage): Promise<void> => emitTo('cards', 'card', message)
   return {
     cards: {
@@ -46,6 +60,8 @@ export function tauriHost(): Host {
       onAction: act => void listen<{ id: string; action: CardAction }>('card-action', e => act(e.payload.id, e.payload.action)),
     },
     onShortcut: press => void listen<Shot>('shortcut', e => { shot = e.payload; press(shot.mode) }),
+    async leftPrintScreen() { return invoke<boolean>('left_print_screen') },
+    useKeys(now) { keys = now; void holdKeys('anywhere', now).then(nameInTray) },
     async capture() {
       const { width, height, monitors, windows, pointer } = shot!
       const pixels = new Uint8ClampedArray(await invoke<ArrayBuffer>('frame_pixels'))

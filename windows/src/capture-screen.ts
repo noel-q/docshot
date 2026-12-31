@@ -2,7 +2,9 @@ import { type Point, type Rect, handlePoints, turned, centre } from './core/geom
 import { rgbToHex } from './core/colour.ts'
 import { type Mark, angleOf, bounds, corners, markHandles, textPadding } from './core/marks.ts'
 import { type Action, CaptureSession, type Mods, type Snapshot } from './core/session.ts'
+import { type Command, types } from './core/keys.ts'
 import { $ } from './dom.ts'
+import { chordFrom, keyName } from './key-names.ts'
 import type { Frame } from './host.ts'
 import { LINE_HEIGHT, drawMark, flatten, measureText, textFont } from './render.ts'
 import { type Settings, saveSettings } from './settings.ts'
@@ -60,11 +62,13 @@ export class CaptureScreen {
       if (e.target instanceof HTMLInputElement) return
       if (s.typingAt) {
         // Enter ends the text and Shift+Enter starts a line. Esc keeps what was typed, as on the Mac.
-        if (e.ctrlKey && '<>,.'.includes(e.key)) { e.preventDefault(); s.resizeText(e.key === '>' || e.key === '.' ? 1 : -1); this.changed(); return }
-        if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey)) { e.preventDefault(); this.endTyping() }
+        if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); this.endTyping(); return }
+        // Only with something held down, or the letter itself couldn't be typed.
+        const chord = chordFrom(e), command: Command | null = types(chord) ? null : settings.keys.find('capture', chord)
+        if (command === 'textBigger' || command === 'textSmaller') { e.preventDefault(); s.do(command); this.changed() }
         return
       }
-      if (s.key(e.key, mods(e)) || e.key === 'Tab' || e.key === 'Alt') e.preventDefault()
+      if (s.key(keyName(e), mods(e)) || e.key === 'Tab' || e.key === 'Alt') e.preventDefault()
       this.changed()
     })
     // Changing the text's options doesn't end the typing.
@@ -72,6 +76,9 @@ export class CaptureScreen {
     addEventListener('resize', () => { this.fit(); if (this.session) this.changed() })
     this.typing.addEventListener('blur', e => { if (this.session?.typingAt && !this.toolbar.contains(e.relatedTarget)) this.endTyping() })
   }
+
+  /** Shows the shortcuts as they are set now. */
+  relabel(): void { this.toolbar.relabel() }
 
   get active(): boolean { return this.session !== null }
 
@@ -84,7 +91,7 @@ export class CaptureScreen {
     this.session = new CaptureSession({
       desktop: { x: 0, y: 0, width, height },
       monitors: frame.monitors, windows: frame.windows, pointer: frame.pointer,
-      keepRegion: options.keepRegion || this.settings.keepRegion, style: this.settings.style, measure: measureText,
+      keys: this.settings.keys, keepRegion: options.keepRegion || this.settings.keepRegion, style: this.settings.style, measure: measureText,
       ...(options.previous && { previous: options.previous }),
     })
     if (options.resume) this.session.resume(options.resume.from, options.resume.mode)

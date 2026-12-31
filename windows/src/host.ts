@@ -1,4 +1,5 @@
 import type { Point, Rect } from './core/geometry.ts'
+import type { Keymap } from './core/keys.ts'
 import type { CardAction } from './preview-card.ts'
 import type { Picture } from './render.ts'
 
@@ -28,6 +29,10 @@ export interface Cards {
 export interface Host {
   readonly cards: Cards
   onShortcut(press: (mode: Mode) => void): void
+  /** Whether an earlier version was told to leave PrtScn alone, before every shortcut could be changed. */
+  leftPrintScreen?(): Promise<boolean>
+  /** Answers to these keys from now on, whatever app is in front. */
+  useKeys(keys: Keymap): void
   capture(): Promise<Frame>
   /** Puts the capture screen in front, once it has been drawn. */
   reveal(): Promise<void>

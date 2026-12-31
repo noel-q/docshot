@@ -4,12 +4,12 @@ import type { Mark } from './core/marks.ts'
 import type { Host, Mode } from './host.ts'
 import type { CardAction } from './preview-card.ts'
 import { flatten } from './render.ts'
-import { sharedSettings } from './settings.ts'
+import { saveSettings, sharedSettings } from './settings.ts'
 
 /** Ties a capture to what happens after it. */
 export class App {
   private readonly host: Host
-  private readonly settings = sharedSettings()
+  private readonly settings = sharedSettings(() => { this.host.useKeys(this.settings.keys); this.screen.relabel() })
   private readonly screen: CaptureScreen
   /** The last drawings, from a finished or cancelled capture, for bringing back onto a new one. */
   private lastMarks: readonly Mark[] = []
@@ -23,8 +23,17 @@ export class App {
   constructor(host: Host) {
     this.host = host
     this.screen = new CaptureScreen(this.settings, (capture, marks) => void this.ended(capture, marks))
+    void this.startKeys()
     host.onShortcut(mode => void this.take(mode))
     host.cards.onAction((id, action) => void this.after(action, id))
+  }
+
+  private async startKeys(): Promise<void> {
+    if (await this.host.leftPrintScreen?.()) {
+      for (const c of ['takeRegion', 'takeAndDraw', 'takeMonitor'] as const) this.settings.keys = this.settings.keys.with(c, null)
+      saveSettings(this.settings)
+    }
+    this.host.useKeys(this.settings.keys)
   }
 
   private async take(mode: Mode): Promise<void> {

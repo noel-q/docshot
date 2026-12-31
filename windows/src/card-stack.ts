@@ -1,5 +1,7 @@
+import type { Command } from './core/keys.ts'
 import { $, Popover } from './dom.ts'
-import { CARD_KEYS, type CardAction, PreviewCard } from './preview-card.ts'
+import { type CardAction, type HeldKeys, PreviewCard } from './preview-card.ts'
+import { chordFrom } from './key-names.ts'
 import { settingsPanel } from './settings-panel.ts'
 import { saveSettings, sharedSettings } from './settings.ts'
 
@@ -7,7 +9,10 @@ import { saveSettings, sharedSettings } from './settings.ts'
 export class CardStack {
   private readonly cards = new Map<string, PreviewCard>()
   private readonly popover = new Popover()
-  private readonly settings = sharedSettings(() => this.restart())
+  private readonly settings = sharedSettings(() => { this.restart(); this.relabel() })
+  private held: HeldKeys = 'none'
+  /** Opens the window with every setting, where there is one. */
+  openAll: (() => void) | undefined
   private readonly act: (id: string, action: CardAction) => void
   private readonly changed: () => void
 
@@ -19,6 +24,7 @@ export class CardStack {
   add(id: string, image: HTMLElement): void {
     const card = new PreviewCard(image, this.settings, () => this.popover.open, (action, from) => this.press(id, action, from))
     this.cards.set(id, card)
+    card.relabel(this.held)
     $('cards').append(card.element)
     this.changed()
   }
@@ -46,18 +52,27 @@ export class CardStack {
   keydown(e: KeyboardEvent): void {
     // The key that finished a capture arrives here too, already handled.
     if (e.defaultPrevented || e.repeat || e.target instanceof HTMLInputElement) return
-    const action = e.key === 'Escape' ? 'close' : e.ctrlKey && !e.shiftKey && !e.altKey ? CARD_KEYS[e.key.toLowerCase()] : undefined
-    if (action && this.key(action)) e.preventDefault()
+    const command = this.settings.keys.find('card', chordFrom(e))
+    if (command && this.key(cardAction(command))) e.preventDefault()
   }
 
   private press(id: string, action: CardAction, from: HTMLElement): void {
     if (action !== 'settings') { this.act(id, action); return }
-    this.popover.toggle(from, () => settingsPanel(this.settings, () => { saveSettings(this.settings); this.restart() }))
+    this.popover.toggle(from, () => settingsPanel(this.settings, () => { saveSettings(this.settings); this.restart() },
+      this.openAll && (() => { this.popover.close(); this.openAll?.() })))
+  }
+
+  relabel(held = this.held): void {
+    this.held = held
+    for (const c of this.cards.values()) c.relabel(held)
   }
 
   /** Gives every card its full time again. */
   restart(): void { for (const c of this.cards.values()) c.wait() }
 }
+
+/** `cardCopy` is `copy`, and so on. */
+export const cardAction = (command: Command): CardAction => command.slice(4).toLowerCase() as CardAction
 
 export function canvasOf(image: OffscreenCanvas): HTMLCanvasElement {
   const c = document.createElement('canvas')

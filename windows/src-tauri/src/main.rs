@@ -13,12 +13,12 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering::SeqCst};
 use std::time::Instant;
 use tauri::ipc::{InvokeBody, Request, Response};
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
-type Outcome<T = ()> = Result<T, String>;
+pub type Outcome<T = ()> = Result<T, String>;
 
 #[derive(Default)]
 struct Shared {
@@ -202,11 +202,6 @@ async fn cards_fit(app: AppHandle, shared: State<'_, Shared>, width: i32, height
     Ok(())
 }
 
-#[tauri::command]
-async fn card_hover(app: AppHandle, over: bool) {
-    shortcuts::hover_card(&app, over);
-}
-
 /// Opens a picture on top of other windows. `x` and `y` are from the desktop's top left corner.
 #[tauri::command]
 async fn pin(app: AppHandle, shared: State<'_, Shared>, request: Request<'_>) -> Outcome {
@@ -253,32 +248,22 @@ fn pin_close(window: WebviewWindow) -> Outcome {
     window.destroy().map_err(|e| e.to_string())
 }
 
-/// Present while someone has turned PrtScn off, so it stays off after a restart.
-fn print_screen_off(app: &AppHandle) -> Option<std::path::PathBuf> {
-    app.path().app_config_dir().ok().map(|d| d.join("print-screen-off"))
-}
+/// The first item of the tray menu, which names the shortcut that does the same.
+struct TakeItem(MenuItem<Wry>);
 
 fn tray(app: &AppHandle) -> tauri::Result<()> {
-    let wanted = !print_screen_off(app).is_some_and(|f| f.exists());
-    let has_key = wanted && shortcuts::use_print_screen(app);
-    let has_fallback = shortcuts::use_fallback(app);
-    let hint = match (has_key, has_fallback) {
-        (true, _) => "DocShot: press PrtScn",
-        (_, true) => "DocShot: press Ctrl+Shift+Alt+S",
-        _ => "DocShot: click for a screenshot",
-    };
     let shoot = MenuItem::with_id(app, "take", "Take a screenshot", true, None::<&str>)?;
-    let key = CheckMenuItem::with_id(app, "print-screen", "Use PrtScn", true, has_key, None::<&str>)?;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit DocShot", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&shoot, &key, &PredefinedMenuItem::separator(app)?, &quit])?;
+    let menu = Menu::with_items(app, &[&shoot, &settings, &PredefinedMenuItem::separator(app)?, &quit])?;
     TrayIconBuilder::with_id("tray")
         .icon(app.default_window_icon().cloned().ok_or(tauri::Error::WindowNotFound)?)
-        .tooltip(hint)
+        .tooltip("DocShot")
         .menu(&menu)
         .show_menu_on_left_click(false)
-        .on_menu_event(move |app, event| match event.id().as_ref() {
+        .on_menu_event(|app, event| match event.id().as_ref() {
             "take" => take(app, "region"),
-            "print-screen" => switch_print_screen(app, &key),
+            "settings" => show_settings(app),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -288,34 +273,54 @@ fn tray(app: &AppHandle) -> tauri::Result<()> {
             }
         })
         .build(app)?;
+    app.manage(TakeItem(shoot));
     Ok(())
 }
 
-/// The menu has already flipped its tick, so that says what was asked for.
-fn switch_print_screen(app: &AppHandle, item: &CheckMenuItem<Wry>) {
-    let on = item.is_checked().unwrap_or(false);
-    let file = print_screen_off(app);
-    if on {
-        if let Some(f) = file {
-            let _ = std::fs::remove_file(f);
-        }
-        if !shortcuts::use_print_screen(app) {
-            let _ = item.set_checked(false);
-            app.dialog()
-                .message("Another app is using PrtScn, such as ShareX or Snipping Tool. Close it or change its shortcut, then try again. Until then, press Ctrl+Shift+Alt+S.")
-                .title("DocShot")
-                .show(|_| {});
-            return;
-        }
+/// Shows a shortcut that works in the tray. None does when another app has them all, or they were removed.
+#[tauri::command]
+fn tray_shortcut(app: AppHandle, item: State<TakeItem>, shortcut: String) {
+    let (menu, tip) = if shortcut.is_empty() {
+        ("Take a screenshot".into(), "DocShot: click for a screenshot".into())
     } else {
-        shortcuts::leave_print_screen(app);
-        if let Some(f) = file {
-            let _ = f.parent().map(std::fs::create_dir_all);
-            let _ = std::fs::write(f, "");
-        }
-    }
+        (format!("Take a screenshot\t{shortcut}"), format!("DocShot: press {shortcut}"))
+    };
+    let _ = item.0.set_text(menu);
     if let Some(tray) = app.tray_by_id("tray") {
-        let _ = tray.set_tooltip(Some(if on { "DocShot: press PrtScn" } else { "DocShot: press Ctrl+Shift+Alt+S" }));
+        let _ = tray.set_tooltip(Some(tip));
+    }
+}
+
+/// Whether an earlier version was told to leave PrtScn alone. It only asks once, as settings remember it from there.
+#[tauri::command]
+fn left_print_screen(app: AppHandle) -> bool {
+    app.path().app_config_dir().is_ok_and(|d| std::fs::remove_file(d.join("print-screen-off")).is_ok())
+}
+
+/// On a thread of its own, as a window can't be made while the menu or a page is waiting for it.
+fn show_settings(app: &AppHandle) {
+    let app = app.clone();
+    std::thread::spawn(move || {
+        if let Err(e) = windows::settings(&app) {
+            app.dialog().message(e.to_string()).title("DocShot").kind(MessageDialogKind::Error).show(|_| {});
+        }
+    });
+}
+
+#[tauri::command]
+fn open_settings(app: AppHandle) {
+    show_settings(&app);
+}
+
+/// Does what a shortcut was set for.
+pub fn pressed(app: &AppHandle, command: &str) {
+    match command {
+        "takeRegion" | "takeRegionToo" => take(app, "region"),
+        "takeAndDraw" => take(app, "edit"),
+        "takeMonitor" => take(app, "monitor"),
+        card => {
+            let _ = app.emit_to("cards", "card-key", card);
+        }
     }
 }
 
@@ -329,7 +334,6 @@ fn main() {
                 }
             }
         }))
-        .plugin(shortcuts::plugin())
         .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
         .register_uri_scheme_protocol("docshot", |context, request| {
@@ -342,7 +346,9 @@ fn main() {
                 .unwrap()
         })
         .invoke_handler(tauri::generate_handler![
-            frame_pixels, reveal, conceal, copy, save, card_image, card_gone, cards_fit, card_hover, pin, pin_drag, pin_zoom, pin_close
+            frame_pixels, reveal, conceal, copy, save, card_image, card_gone, cards_fit, pin, pin_drag, pin_zoom, pin_close,
+            tray_shortcut, left_print_screen, open_settings,
+            shortcuts::hold_keys, shortcuts::pause_keys, shortcuts::key_is_free, shortcuts::keys_taken
         ])
         .on_window_event(|window, event| {
             if let (WindowEvent::Destroyed, true) = (event, window.label().starts_with("pin-")) {
@@ -353,10 +359,11 @@ fn main() {
         })
         .setup(|app| {
             let app = app.handle();
+            shortcuts::start(app.clone());
+            tray(app)?;
             let overlay = windows::build(app, "overlay", "overlay.html", false, WINDOW_EX_STYLE(0))?;
             windows::park(windows::handle(&overlay), screen::desktop());
             windows::build(app, "cards", "cards.html", true, WS_EX_NOACTIVATE)?;
-            tray(app)?;
             Ok(())
         })
         .run(tauri::generate_context!())

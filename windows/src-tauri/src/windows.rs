@@ -37,6 +37,22 @@ pub fn build(app: &AppHandle, label: &str, page: &str, transparent: bool, extra:
     Ok(window)
 }
 
+/// The settings, in an ordinary window. One that is already open comes to the front.
+pub fn settings(app: &AppHandle) -> tauri::Result<()> {
+    if let Some(open) = app.get_webview_window("settings") {
+        open.unminimize()?;
+        return open.set_focus();
+    }
+    let window = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()))
+        .title("DocShot settings")
+        .inner_size(560.0, 720.0)
+        .min_inner_size(460.0, 320.0)
+        .center()
+        .additional_browser_args(BROWSER)
+        .build()?;
+    window.set_focus()
+}
+
 /// Shows a window on top, without taking the keyboard.
 pub fn place(hwnd: HWND, r: Rect) {
     let _ = unsafe { SetWindowPos(hwnd, Some(HWND_TOPMOST), r.x, r.y, r.width, r.height, SWP_NOACTIVATE | SWP_SHOWWINDOW | SWP_FRAMECHANGED) };

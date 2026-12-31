@@ -1,3 +1,4 @@
+import { Keymap } from './core/keys.ts'
 import { DEFAULT_STYLE, type Style, readStyle } from './core/style.ts'
 
 export interface Settings {
@@ -7,6 +8,7 @@ export interface Settings {
   /** How long the card shows once the picture is copied, saved or pinned. */
   cardSeconds: number
   cardStays: boolean
+  keys: Keymap
   style: Style
 }
 
@@ -24,6 +26,7 @@ export function readSettings(text: string | null): Settings {
     keepRegion: flag('keepRegion', false),
     cardSeconds: typeof seconds === 'number' && seconds >= CARD_SECONDS[0] && seconds <= CARD_SECONDS[1] ? seconds : 8,
     cardStays: flag('cardStays', false),
+    keys: Keymap.read(saved.keys),
     style: saved.style ? readStyle(saved.style) : DEFAULT_STYLE,
   }
 }

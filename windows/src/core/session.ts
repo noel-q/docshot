@@ -2,6 +2,7 @@ import {
   type Point, type Rect, type RegionHandle,
   angleTo, centre, clip, contains, distance, handlePoints, moveWithin, rectFrom, resizeRect, snapAngle, squareCorner,
 } from './geometry.ts'
+import { type Command, Keymap, chordOf, isArrow } from './keys.ts'
 import { type Mark, type MarkHandle, type MarkKind, bounds, angleOf, grips, markAt, markHandles, moved, resized, reworded, turnedTo, type Size } from './marks.ts'
 import { DEFAULT_STYLE, type Style, clampOption, nextTextSize, sizeOption } from './style.ts'
 
@@ -25,6 +26,7 @@ export interface Setup {
   measure: (text: string, style: Style) => Size
   /** Marks from the capture before, for `bringBack`. */
   previous?: readonly Mark[]
+  keys?: Keymap
 }
 
 /** Everything drawn so far with its undo history, so a finished capture can be opened again. */
@@ -33,11 +35,6 @@ export interface Snapshot {
   undo: readonly (readonly Mark[])[]
   redo: readonly (readonly Mark[])[]
   region: Rect | null
-}
-
-export const TOOL_KEYS: Record<string, Tool> = {
-  v: 'select', r: 'rectangle', o: 'ellipse', e: 'ellipse', a: 'arrow', l: 'line', f: 'pen', t: 'text',
-  n: 'step', h: 'highlight', x: 'redact', b: 'blur', p: 'pixelate', i: 'eyedropper',
 }
 
 /** A press that moves less than this is a click. */
@@ -207,46 +204,40 @@ export class CaptureSession {
 
   // Keys
 
-  /** Returns true when the key meant something here. */
+  /** Returns true when the key meant something here. Keys are named as `keyName` names them. */
   key(key: string, mods: Mods = {}): boolean {
     if (this.outcome || this.typingAt) return false
-    const k = key.length === 1 ? key.toLowerCase() : key
-    if (mods.ctrl) {
-      // Word's keys are Ctrl+Shift+> and Ctrl+Shift+<. They work without Shift too.
-      if (k === '>' || k === '.') return this.resizeText(1)
-      if (k === '<' || k === ',') return this.resizeText(-1)
-      switch (k) {
-        case 'z': if (mods.shift) this.redo(); else this.undo(); return true
-        case 'y': this.redo(); return true
-        case 'c': return this.finish('copy')
-        case 's': return this.finish('save')
-        case 'p': return this.finish('pin')
-      }
-      return false
+    // Esc and the arrow keys can't be changed, so there is always a way out.
+    if (key === 'Escape') { this.escape(); return true }
+    const chord = chordOf(key, mods)
+    if (isArrow(chord) && !mods.ctrl && !mods.alt) {
+      const step = mods.shift ? 10 : 1
+      return key === 'ArrowLeft' ? this.nudge(-step, 0) : key === 'ArrowRight' ? this.nudge(step, 0) : this.nudge(0, key === 'ArrowUp' ? -step : step)
     }
-    if (mods.alt) return false
-    const step = mods.shift ? 10 : 1
-    switch (k) {
-      case 'Escape': this.escape(); return true
-      case 'Enter': return this.finish('finish')
-      case 'Tab': this.setTool('region'); return true
-      case ' ': this.region = this.setup.desktop; return this.finish('finish')
-      case '`': this.region = this.activeMonitor; return this.finish('finish')
-      case 'Delete': case 'Backspace':
+    const command = (this.setup.keys ?? Keymap.usual).find('capture', chord)
+    return !!command && this.do(command)
+  }
+
+  do(command: Command): boolean {
+    switch (command) {
+      case 'finish': case 'copy': case 'save': case 'pin': return this.finish(command)
+      case 'wholeDesktop': this.region = this.setup.desktop; return this.finish('finish')
+      case 'wholeMonitor': this.region = this.activeMonitor; return this.finish('finish')
+      case 'undo': this.undo(); return true
+      case 'redo': this.redo(); return true
+      case 'bringBack': this.bringBack(); return true
+      case 'delete':
         if (this.selectedId !== null) this.remove(this.selectedId)
         else if (this.region) this.clearRegion()
         return true
-      case 'ArrowLeft': return this.nudge(-step, 0)
-      case 'ArrowRight': return this.nudge(step, 0)
-      case 'ArrowUp': return this.nudge(0, -step)
-      case 'ArrowDown': return this.nudge(0, step)
+      case 'bigger': return this.resizeStyle(1)
+      case 'smaller': return this.resizeStyle(-1)
+      case 'textBigger': return this.resizeText(1)
+      case 'textSmaller': return this.resizeText(-1)
+      case 'takeRegion': case 'takeAndDraw': case 'takeMonitor': case 'takeRegionToo':
+      case 'cardCopy': case 'cardEdit': case 'cardPin': case 'cardSave': case 'cardAgain': case 'cardClose': return false
+      default: this.setTool(command); return true
     }
-    if (k === '[' || k === ']') return this.resizeStyle(k === ']' ? 1 : -1)
-    if (k === 'g') { this.bringBack(); return true }
-    const tool = TOOL_KEYS[k]
-    if (!tool) return false
-    this.setTool(tool)
-    return true
   }
 
   setTool(tool: Tool): void {

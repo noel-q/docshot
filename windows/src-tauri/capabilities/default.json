@@ -1,6 +1,6 @@
 {
   "identifier": "default",
   "description": "The pages only call DocShot's own commands and listen for its events.",
-  "windows": ["overlay", "cards", "pin-*"],
+  "windows": ["overlay", "cards", "pin-*", "settings"],
   "permissions": ["core:event:default"]
 }

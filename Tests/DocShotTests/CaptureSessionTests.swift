@@ -30,8 +30,8 @@ extension CaptureSession {
         release(at: b, modifiers: modifiers)
     }
 
-    fileprivate mutating func type(_ letter: Character, _ modifiers: CaptureModifiers = []) {
-        key(.character(letter), modifiers: modifiers)
+    fileprivate mutating func type(_ letter: String, _ modifiers: KeyChord.Modifiers = []) {
+        key(KeyChord(letter, modifiers))
     }
 
     fileprivate var doneRegion: CGRect? {
@@ -114,9 +114,9 @@ struct CaptureSessionRegionTests {
         #expect(s.region == CGRect(x: 100, y: 100, width: 300, height: 250))
         s.drag(at(200, 200), at(0, 0))
         #expect(s.region == CGRect(x: 0, y: 0, width: 300, height: 250))
-        s.key(.right, modifiers: .shift)
+        s.key(KeyChord("right", .shift))
         #expect(s.region?.minX == 10)
-        s.key(.returnKey)
+        s.key(KeyChord("return"))
         #expect(s.finishedAs == .shortcut)
     }
 
@@ -131,7 +131,7 @@ struct CaptureSessionRegionTests {
     @Test("Space takes everything and ` takes the display under the pointer")
     func wholeScreens() {
         var all = start()
-        all.key(.space)
+        all.key(KeyChord("space"))
         #expect(all.doneRegion == desktop)
         var one = start()
         one.type("`")
@@ -142,10 +142,10 @@ struct CaptureSessionRegionTests {
           arguments: [("c", CaptureFinish.copy), ("s", .save), ("f", .float), ("e", .edit)])
     func finishingKeys(letter: String, expected: CaptureFinish) {
         var s = start()
-        let answer1 = s.key(.character(Character(letter)), modifiers: .command)
+        let answer1 = s.key(KeyChord(letter, .command))
         #expect(!answer1)
         s.drag(at(0, 0), at(50, 50), .option)
-        s.type(Character(letter), .command)
+        s.type(letter, .command)
         #expect(s.finishedAs == expected)
     }
 
@@ -154,8 +154,8 @@ struct CaptureSessionRegionTests {
         var s = start(keepsRegion: true)
         s.drag(at(200, 200), at(200, 200))
         #expect(s.region == front)
-        s.key(.down)
-        s.key(.returnKey)
+        s.key(KeyChord("down"))
+        s.key(KeyChord("return"))
         #expect(s.outcome == .done(.shortcut, region: front.offsetBy(dx: 0, dy: 1), window: nil))
     }
 
@@ -171,7 +171,7 @@ struct CaptureSessionRegionTests {
         var s = start()
         s.type("l")
         s.drag(at(10, 10), at(90, 90))
-        s.key(.tab)
+        s.key(KeyChord("tab"))
         s.refreeze(CaptureSession.Setup(desktop: left, displays: [left], windows: [back], unit: 1))
         s.move(to: at(200, 200))
         #expect(s.hover == back)
@@ -187,7 +187,7 @@ struct CaptureSessionMarkTests {
         s.type("a")
         s.drag(at(10, 10), at(200, 100))
         #expect(s.outcome == nil)
-        s.key(.tab)
+        s.key(KeyChord("tab"))
         s.drag(at(0, 0), at(300, 300))
         #expect(s.finishedAs == .shortcut)
         #expect(s.marks.count == 1)
@@ -246,7 +246,7 @@ struct CaptureSessionMarkTests {
         s.drag(at(10, 10), at(90, 90))
         s.setStyle { $0.colour = .white }
         #expect(s.marks[0].color == .white)
-        s.key(.escape)
+        s.key(KeyChord("esc"))
         s.setStyle { $0.colour = .black }
         #expect(s.marks[0].color == .white)
         #expect(s.style.colour == .black)
@@ -257,7 +257,7 @@ struct CaptureSessionMarkTests {
         var s = start()
         s.type("t")
         s.press(at: at(50, 50))
-        let answer2 = s.key(.character("r"))
+        let answer2 = s.key(KeyChord("r"))
         #expect(!answer2)
         s.finishText("  ")
         #expect(s.marks.isEmpty)
@@ -272,7 +272,7 @@ struct CaptureSessionMarkTests {
         s.type("t")
         s.press(at: at(50, 50))
         s.finishText("Hi")
-        s.key(.escape)
+        s.key(KeyChord("esc"))
         let answer3 = s.editText(at: at(55, 55))
         #expect(!answer3)
         s.type("v")
@@ -315,19 +315,19 @@ struct CaptureSessionMarkTests {
     func textSizeSteps() {
         var s = start()
         s.type("r")
-        let answer5 = s.key(.character(">"), modifiers: [.command, .shift])
+        let answer5 = s.key(KeyChord(".", [.command, .shift]))
         #expect(!answer5)
         s.type("t")
         s.press(at: at(50, 50))
         s.finishText("Hi")
-        s.type(">", [.command, .shift])
+        s.type(".", [.command, .shift])
         #expect(s.marks[0].style.fontSize == 26)
-        s.type(">", [.command, .shift])
+        s.type(".", [.command, .shift])
         #expect(s.marks[0].style.fontSize == 28)
-        s.type("<", [.command, .shift])
-        s.type("<", [.command, .shift])
+        s.type(",", [.command, .shift])
+        s.type(",", [.command, .shift])
         #expect(s.marks[0].style.fontSize == 24)
-        for _ in 0..<40 { s.type(">", [.command, .shift]) }
+        for _ in 0..<40 { s.type(".", [.command, .shift]) }
         #expect(s.marks[0].style.fontSize == 120)
     }
 }
@@ -342,11 +342,11 @@ struct CaptureSessionLeavingTests {
         s.drag(at(10, 10), at(90, 90))
         s.type("v")
         s.drag(at(50, 50), at(50, 50))
-        s.key(.escape)
+        s.key(KeyChord("esc"))
         #expect(s.selectedID == nil)
-        s.key(.escape)
+        s.key(KeyChord("esc"))
         #expect(s.region == nil)
-        s.key(.escape)
+        s.key(KeyChord("esc"))
         #expect(s.outcome == .cancelled)
     }
 
@@ -355,7 +355,7 @@ struct CaptureSessionLeavingTests {
         var s = start()
         s.press(at: at(0, 0))
         s.move(to: at(100, 100))
-        s.key(.escape)
+        s.key(KeyChord("esc"))
         #expect(s.region == nil)
         #expect(s.outcome == nil)
         s.release(at: at(100, 100))
@@ -388,7 +388,7 @@ struct CaptureSessionStyleTests {
     @Test("[ and ] change the size that fits the tool, within limits")
     func sizeKeys() {
         var s = start()
-        let answer6 = s.key(.character("]"))
+        let answer6 = s.key(KeyChord("]"))
         #expect(!answer6)
         s.type("a")
         s.type("]")
@@ -410,7 +410,7 @@ struct CaptureSessionStyleTests {
         s.type("i")
         s.type("i")
         #expect(s.selected?.tool == .rectangle)
-        s.key(.escape)
+        s.key(KeyChord("esc"))
         #expect(s.tool == .select)
         #expect(s.selected?.tool == .rectangle)
 
@@ -430,7 +430,7 @@ struct CaptureSessionResumeTests {
         s.drag(at(10, 10), at(200, 100))
         s.type("r")
         s.drag(at(300, 300), at(400, 400))
-        s.key(.tab)
+        s.key(KeyChord("tab"))
         s.drag(at(1000, 0), at(1200, 300))
         return s
     }
@@ -447,7 +447,7 @@ struct CaptureSessionResumeTests {
         s.undo()
         s.undo()
         #expect(s.marks.count == 1)
-        s.key(.tab)
+        s.key(KeyChord("tab"))
         s.drag(at(0, 0), at(500, 500))
         #expect(s.finishedAs == .shortcut)
     }
@@ -468,7 +468,7 @@ struct CaptureSessionResumeTests {
         s.resume(before)
         s.type("v")
         s.drag(at(350, 350), at(350, 350))
-        s.key(.delete)
+        s.key(KeyChord("delete"))
         #expect(s.marks.count == 1)
         #expect(before.marks.count == 2)
     }
@@ -560,16 +560,37 @@ struct CaptureSessionLastMarkTests {
     }
 }
 
-@Suite("Capture keys")
-struct CaptureKeyTests {
-    @Test("Keys are read by place where it matters and by letter otherwise")
-    func keys() {
-        #expect(CaptureKey(keyCode: 53, characters: "\u{1b}") == .escape)
-        #expect(CaptureKey(keyCode: 76, characters: "\r") == .returnKey)
-        #expect(CaptureKey(keyCode: 49, characters: " ") == .space)
-        #expect(CaptureKey(keyCode: 117, characters: nil) == .delete)
-        #expect(CaptureKey(keyCode: 15, characters: "R") == .character("r"))
-        #expect(CaptureKey(keyCode: 47, characters: ">") == .character(">"))
-        #expect(CaptureKey(keyCode: 0, characters: nil) == nil)
+@Suite("Capture session: changed keys")
+struct CaptureSessionKeyTests {
+    @Test("Changed keys work, and the old ones stop")
+    func changed() {
+        var s = start()
+        s.keys = Keymap.defaults.setting(.arrow, to: KeyChord("q")).setting(.undo, to: KeyChord("u", .command))
+        let old = s.key(KeyChord("a"))
+        #expect(!old)
+        s.type("q")
+        #expect(s.tool == .arrow)
+        s.drag(at(10, 10), at(200, 100))
+        let oldUndo = s.key(KeyChord("z", .command))
+        #expect(!oldUndo)
+        s.type("u", .command)
+        #expect(s.marks.isEmpty)
+    }
+
+    @Test("Escape and the arrows stay the same whatever is changed, and Space carries during a drag")
+    func fixed() {
+        var s = start(keepsRegion: true)
+        s.keys = Keymap.defaults.setting(.everything, to: nil)
+        s.press(at: at(100, 100))
+        s.move(to: at(200, 200))
+        let carries = s.key(KeyChord("space"))
+        #expect(carries)
+        s.release(at: at(200, 200))
+        s.key(KeyChord("right"))
+        #expect(s.region?.minX == 101)
+        s.key(KeyChord("esc"))
+        #expect(s.region == nil)
+        let idle = s.key(KeyChord("space"))
+        #expect(!idle)
     }
 }

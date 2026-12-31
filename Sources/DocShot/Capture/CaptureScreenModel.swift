@@ -149,7 +149,6 @@ final class CaptureScreenModel: ObservableObject {
 
     /// A key while no text field has the keyboard. False leaves it to anyone else.
     func keyDown(_ event: NSEvent) -> Bool {
-        let flags = event.modifierFlags
         if event.keyCode == 53, openPicker != nil {
             openPicker = nil
             return true
@@ -162,14 +161,13 @@ final class CaptureScreenModel: ObservableObject {
             isSpaceHeld = true
             return true
         }
-        guard let key = CaptureKey(keyCode: event.keyCode, characters: event.charactersIgnoringModifiers) else { return false }
-        if key == .character("r"), flags.contains(.command) {
+        guard let chord = KeyLayout.chord(of: event) else { return false }
+        if session.keys.find(chord, in: .capture) == .retake {
             retake()
             return true
         }
-        let held = modifiers(flags)
         var isKnown = false
-        perform { isKnown = $0.key(key, modifiers: held) }
+        perform { isKnown = $0.key(chord) }
         return isKnown
     }
 

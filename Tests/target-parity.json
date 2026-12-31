@@ -75,7 +75,11 @@
     "Sources/DocShot/Editor/MarkRenderer.swift",
     "Sources/DocShot/Models/CaptureSettings.swift",
     "Sources/DocShot/Models/CaptureSession.swift",
-    "Sources/DocShot/Models/FrozenDesktop.swift"
+    "Sources/DocShot/Models/FrozenDesktop.swift",
+    "Sources/DocShot/Models/KeyChord.swift",
+    "Sources/DocShot/Models/Keymap.swift",
+    "Sources/DocShot/Services/KeyLayout.swift",
+    "Sources/DocShot/Services/KeySettings.swift"
   ],
 
   "appOnlyProductionSources": [

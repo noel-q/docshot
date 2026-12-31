@@ -22,16 +22,15 @@ public enum PreviewThumbnailAction: Equatable, Sendable, CaseIterable {
         }
     }
 
-    /// The key shown on the button and in its tooltip, matching `PreviewThumbnailKeyCommand`
-    /// (Quiet: every action shows its key where it lives).
-    public var keyHint: String {
+    /// The shortcut that does it while the pointer is on the card.
+    public var command: KeyCommand {
         switch self {
-        case .copy: return "↵"
-        case .save: return "⌘S"
-        case .edit: return "⌘E"
-        case .float: return "⌘F"
-        case .recapture: return "⌘R"
-        case .discard: return "esc"
+        case .copy: return .cardCopy
+        case .save: return .cardSave
+        case .edit: return .cardEdit
+        case .float: return .cardFloat
+        case .recapture: return .cardRecapture
+        case .discard: return .cardClose
         }
     }
 
@@ -46,59 +45,22 @@ public enum PreviewThumbnailAction: Equatable, Sendable, CaseIterable {
         }
     }
 
-    /// The tooltip: what the button does, with its key.
-    public var help: String {
+    /// The tooltip: what the button does, with its shortcut if it has one.
+    public func help(_ keys: Keymap) -> String {
+        let what: String
         switch self {
-        case .copy: return "Copy to the clipboard (Return or \u{2318}C)"
-        case .save: return "Save a PNG (\(keyHint))"
-        case .edit: return "Change the drawings (\(keyHint))"
-        case .float: return "Keep on top of other windows (\(keyHint))"
-        case .recapture: return "Choose the region again and keep your drawings (\(keyHint))"
-        case .discard: return "Close (\(keyHint))"
+        case .copy: what = "Copy to the clipboard"
+        case .save: what = "Save a PNG"
+        case .edit: what = "Change the drawings"
+        case .float: what = "Keep on top of other windows"
+        case .recapture: what = "Choose the region again and keep your drawings"
+        case .discard: what = "Close"
         }
+        return keys.titled(what, command)
     }
 
     /// Button order, left to right.
     public static let displayOrder: [PreviewThumbnailAction] = [.copy, .save, .edit, .float, .recapture, .discard]
-}
-
-/// Keys a card answers while it has keyboard focus: Return and Cmd+C copy, Cmd+S saves, Cmd+E
-/// edits, Cmd+F floats, Cmd+R chooses the region again, Escape closes. Anything else is passed
-/// on untouched.
-public enum PreviewThumbnailKeyCommand {
-    public static let returnKeyCode: UInt16 = 36
-    public static let keypadEnterKeyCode: UInt16 = 76
-    public static let escapeKeyCode: UInt16 = 53
-
-    /// - Parameters:
-    ///   - hasCommand: Command is held.
-    ///   - hasOtherModifiers: Option, Control or Shift is held. Any of these turns the key into
-    ///     something the thumbnail does not handle, so a chord such as Shift+Cmd+S is passed on.
-    public static func resolve(
-        characters: String?,
-        keyCode: UInt16,
-        hasCommand: Bool,
-        hasOtherModifiers: Bool
-    ) -> PreviewThumbnailAction? {
-        guard !hasOtherModifiers else { return nil }
-
-        if !hasCommand {
-            switch keyCode {
-            case returnKeyCode, keypadEnterKeyCode: return .copy
-            case escapeKeyCode: return .discard
-            default: return nil
-            }
-        }
-
-        switch characters?.lowercased() {
-        case "c": return .copy
-        case "s": return .save
-        case "e": return .edit
-        case "f": return .float
-        case "r": return .recapture
-        default: return nil
-        }
-    }
 }
 
 /// Where the thumbnail panel sits and how big it is. Pure geometry so it can be tested
@@ -111,7 +73,7 @@ public enum PreviewThumbnailLayout {
     /// Tall enough for an icon with its key under it.
     public static let buttonRowHeight: CGFloat = 40
     /// The accent Copy button, labelled with its key.
-    public static let copyButtonWidth: CGFloat = 84
+    public static let copyButtonWidth: CGFloat = 96
     /// Every other button: icon over key.
     public static let buttonWidth: CGFloat = 44
     public static let buttonSpacing: CGFloat = 4

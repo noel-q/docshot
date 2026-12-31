@@ -1,102 +1,131 @@
 import AppKit
-import Carbon
 import SwiftUI
 
+/// Asks for one shortcut and says what stands in its way before it is used.
 struct CustomShortcutRecorder: View {
-    let title: String
-    let currentDisplay: String
-    let onSave: (UInt32, UInt32, String) -> Void
+    let command: KeyCommand
+    /// Called with the shortcut and the key that was pressed.
+    let onSave: (KeyChord, UInt32) -> Void
 
+    @ObservedObject private var keySettings = KeySettings.shared
     @Environment(\.dismiss) private var dismiss
-    @State private var captured: CapturedShortcut?
-    @State private var validationMessage: String?
+    @State private var captured: Captured?
 
-    private struct CapturedShortcut: Equatable {
+    private struct Captured: Equatable {
+        let chord: KeyChord
         let keyCode: UInt32
-        let modifiers: UInt32
-        let keyDisplay: String
+        /// Something outside DocShot has it.
+        let isUsedByMacOS: Bool
+    }
 
-        var display: String {
-            HotkeyDisplay.shortcut(modifiers: modifiers, keyDisplay: keyDisplay)
-        }
+    private var problem: KeyProblem? {
+        captured.flatMap { keySettings.map.problem(with: $0.chord, for: command) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Quiet.Space.s4) {
-            Text(title)
+            Text("\(command.name) shortcut")
                 .font(Quiet.Font.headline)
                 .foregroundStyle(Quiet.ink)
 
-            Text("Press one key with one to three modifiers.")
+            Text(instructions)
                 .font(Quiet.Font.nativeBody)
                 .foregroundStyle(Quiet.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
 
             ShortcutCaptureField(
-                display: captured?.display ?? currentDisplay,
-                onCapture: { keyCode, modifiers, keyDisplay in
-                    captured = CapturedShortcut(
-                        keyCode: keyCode,
-                        modifiers: modifiers,
-                        keyDisplay: keyDisplay
-                    )
-                    validationMessage = nil
+                display: captured?.chord.label ?? keySettings.map.label(command),
+                takesEscape: command == .cardClose,
+                onCapture: { chord, keyCode in
+                    captured = Captured(chord: chord, keyCode: keyCode, isUsedByMacOS: KeyLayout.isUsedByMacOS(chord))
                 },
-                onInvalid: { validationMessage = $0 }
+                onCancel: { dismiss() }
             )
             .frame(height: 44)
 
-            if let validationMessage {
-                Label(validationMessage, systemImage: "exclamationmark.triangle")
+            if let message {
+                Label(message, systemImage: "exclamationmark.triangle")
                     .font(Quiet.Font.caption)
                     .foregroundStyle(Quiet.danger)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
-                    .keyboardShortcut(.cancelAction)
                 Button {
                     guard let captured else { return }
-                    onSave(captured.keyCode, captured.modifiers, captured.keyDisplay)
+                    onSave(captured.chord, captured.keyCode)
                     dismiss()
                 } label: {
-                    AccentButtonLabel("Use shortcut")
+                    AccentButtonLabel(answer)
                 }
                 .buttonStyle(.borderedProminent)
                 .tint(DesignTokens.primaryAccent)
-                .disabled(captured == nil)
+                .disabled(captured == nil || problem?.isBlocked == true)
             }
         }
         .padding(Quiet.Space.s6)
         .frame(width: 440)
         .background(Quiet.canvas)
+        // Otherwise DocShot's own shortcuts would act instead of arriving here.
+        .onAppear { HotkeyService.shared.setPaused(true) }
+        .onDisappear { HotkeyService.shared.setPaused(false) }
+        // Settings closes when another app comes forward, which may not say that this went.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in
+            HotkeyService.shared.setPaused(false)
+            dismiss()
+        }
+    }
+
+    private var instructions: String {
+        switch command.scope {
+        case .anywhere: return "Press the keys. It works in every app, so add ⌘, ⌃ or ⌥."
+        case .capture: return "Press the keys. One key by itself is fine here."
+        case .card: return "Press the keys. One key by itself works for a few seconds after you move the pointer over a card."
+        }
+    }
+
+    private var message: String? {
+        if let problem { return problem.message }
+        guard let captured, captured.isUsedByMacOS else { return nil }
+        return "macOS uses \(captured.chord.label) too, so it may not reach DocShot. macOS’s shortcuts are in System Settings, under Keyboard."
+    }
+
+    /// A key that something else has moves only when the person says so.
+    private var answer: String {
+        guard let problem, !problem.isBlocked else { return message == nil ? "Use shortcut" : "Use it anyway" }
+        return problem.owner == nil ? "Use it anyway" : "Use it here instead"
     }
 }
 
 private struct ShortcutCaptureField: NSViewRepresentable {
     let display: String
-    let onCapture: (UInt32, UInt32, String) -> Void
-    let onInvalid: (String) -> Void
+    let takesEscape: Bool
+    let onCapture: (KeyChord, UInt32) -> Void
+    let onCancel: () -> Void
 
     func makeNSView(context: Context) -> ShortcutCaptureNSView {
         let view = ShortcutCaptureNSView()
-        view.onCapture = onCapture
-        view.onInvalid = onInvalid
+        updateNSView(view, context: context)
         return view
     }
 
     func updateNSView(_ nsView: ShortcutCaptureNSView, context: Context) {
         nsView.display = display
+        nsView.takesEscape = takesEscape
         nsView.onCapture = onCapture
-        nsView.onInvalid = onInvalid
+        nsView.onCancel = onCancel
         nsView.needsDisplay = true
     }
 }
 
 private final class ShortcutCaptureNSView: NSView {
     var display = ""
-    var onCapture: ((UInt32, UInt32, String) -> Void)?
-    var onInvalid: ((String) -> Void)?
+    var takesEscape = false
+    var onCapture: ((KeyChord, UInt32) -> Void)?
+    var onCancel: (() -> Void)?
+    private var keyMonitor: Any?
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -104,11 +133,31 @@ private final class ShortcutCaptureNSView: NSView {
         effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
     }
 
+    /// Listens ahead of the window's buttons and menus, or Return, Escape and Cmd+Q would never
+    /// get as far as this view.
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        guard window != nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self, event.window === self.window else { return event }
+            self.heard(event)
+            return nil
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.window?.makeFirstResponder(self)
+        }
+    }
+
+    private func heard(_ event: NSEvent) {
+        guard !event.isARepeat, let chord = KeyLayout.chord(of: event) else { return }
+        if chord == KeyChord("esc"), !takesEscape {
+            onCancel?()
+        } else {
+            // The keypad's Enter is Return.
+            onCapture?(chord, UInt32(chord.fixedKeyCode ?? event.keyCode))
         }
     }
 
@@ -126,44 +175,5 @@ private final class ShortcutCaptureNSView: NSView {
             at: CGPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2),
             withAttributes: attributes
         )
-    }
-
-    override func keyDown(with event: NSEvent) {
-        let activeModifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-        let modifierCount = [
-            activeModifiers.contains(.command),
-            activeModifiers.contains(.option),
-            activeModifiers.contains(.control),
-            activeModifiers.contains(.shift)
-        ].filter { $0 }.count
-
-        guard modifierCount > 0, modifierCount <= 3 else {
-            onInvalid?("Use one to three modifiers with a single key.")
-            return
-        }
-
-        guard activeModifiers.intersection([.command, .option, .control]).isEmpty == false else {
-            onInvalid?("Include Command, Option, or Control so normal typing is not captured.")
-            return
-        }
-
-        guard let characters = event.charactersIgnoringModifiers,
-              characters.count == 1,
-              characters.unicodeScalars.allSatisfy({ $0.value >= 0x20 && $0.value != 0x7F }) else {
-            onInvalid?("Choose a letter, number, or symbol key.")
-            return
-        }
-
-        let modifiers = carbonModifiers(from: activeModifiers)
-        onCapture?(UInt32(event.keyCode), modifiers, characters.uppercased())
-    }
-
-    private func carbonModifiers(from flags: NSEvent.ModifierFlags) -> UInt32 {
-        var result: UInt32 = 0
-        if flags.contains(.command) { result |= UInt32(cmdKey) }
-        if flags.contains(.option) { result |= UInt32(optionKey) }
-        if flags.contains(.control) { result |= UInt32(controlKey) }
-        if flags.contains(.shift) { result |= UInt32(shiftKey) }
-        return result
     }
 }

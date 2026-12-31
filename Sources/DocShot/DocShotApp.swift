@@ -22,21 +22,27 @@ struct DocShotApp: App {
         )
     }
 
+    /// A menu item with its global shortcut, if it has one.
+    private func title(_ name: String, _ action: ShortcutAction) -> String {
+        let label = hotkeyService.label(for: action)
+        return label.isEmpty ? name : "\(name) (\(label))"
+    }
+
     var body: some Scene {
         // The Viewfinder mark (Quiet icon bake-off, chosen 24 November 2026), a template image
         // so macOS tints it for the menu bar.
         MenuBarExtra {
-            Button("Capture Screenshot (\(hotkeyService.binding(for: .screenshot).shortcutDisplay))") {
+            Button(title("Capture Screenshot", .screenshot)) {
                 CaptureCoordinator.shared.startCapture()
             }
             .disabled(!activityPolicy.allowsScreenshotCapture)
 
-            Button("Capture and Copy (\(hotkeyService.binding(for: .screenshotCopy).shortcutDisplay))") {
+            Button(title("Capture and Copy", .screenshotCopy)) {
                 CaptureCoordinator.shared.startCapture(alwaysCopies: true)
             }
             .disabled(!activityPolicy.allowsScreenshotCapture)
 
-            Button("Record Screen... (\(hotkeyService.binding(for: .record).shortcutDisplay))") {
+            Button(title("Record Screen...", .record)) {
                 RecordingCoordinator.shared.startRecording()
             }
             .disabled(!activityPolicy.allowsRecordingCapture)
@@ -49,7 +55,7 @@ struct DocShotApp: App {
 
             Divider()
 
-            Button("Open Clipboard History (\(hotkeyService.binding(for: .openWindow).shortcutDisplay))") {
+            Button(title("Open Clipboard History", .openWindow)) {
                 ClipboardWindowController.shared.show()
             }
 

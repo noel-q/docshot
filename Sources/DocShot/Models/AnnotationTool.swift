@@ -62,7 +62,7 @@ public enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// The single key that selects this tool while the editor canvas has focus.
+    /// The usual key for this tool in the editor. `Keymap` has the one in force.
     public var shortcutKey: Character {
         switch self {
         case .select: return "V"
@@ -82,15 +82,19 @@ public enum AnnotationTool: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Toolbar tooltip: the tool name with its key. Blur and pixelate say what they are not for.
-    public var tooltip: String {
+    /// Toolbar tooltip: the tool name with its key, if it has one. Blur and pixelate say what
+    /// they are not for.
+    public func tooltip(key: String) -> String {
+        let name: String
         switch self {
-        case .blur, .pixelate:
-            return "\(rawValue): can sometimes be undone, so use Redaction to hide secrets (\(shortcutKey))"
-        default:
-            return "\(rawValue) (\(shortcutKey))"
+        case .blur, .pixelate: name = "\(rawValue): can sometimes be undone, so use Redaction to hide secrets"
+        default: name = rawValue
         }
+        return key.isEmpty ? name : "\(name) (\(key))"
     }
+
+    /// With the usual key.
+    public var tooltip: String { tooltip(key: String(shortcutKey)) }
 
     /// The tool for a typed key, ignoring case. Nil for anything that is not one tool key.
     public static func tool(forKey characters: String) -> AnnotationTool? {
@@ -120,13 +124,14 @@ public enum EditorKeyCommand: Equatable, Sendable {
     public static let downArrowKeyCode: UInt16 = 125
     public static let upArrowKeyCode: UInt16 = 126
 
-    /// Cmd+Shift+> and Cmd+Shift+<, the word processor keys for text size: true for larger, nil
-    /// for any other key. They work while typing too.
-    public static func textSizeStep(characters: String?, hasCommand: Bool, hasShift: Bool) -> Bool? {
-        guard hasCommand, hasShift else { return nil }
-        switch characters {
-        case ">", ".": return true
-        case "<", ",": return false
+    /// The word processor keys for text size, Cmd+Shift+> and Cmd+Shift+< unless they were
+    /// changed: true for larger, nil for any other key. They work while typing too, unless they
+    /// were set to a key that types.
+    public static func textSizeStep(_ chord: KeyChord, isEditingText: Bool, keys: Keymap) -> Bool? {
+        guard !(isEditingText && chord.isTyping) else { return nil }
+        switch keys.find(chord, in: .capture) {
+        case .textBigger: return true
+        case .textSmaller: return false
         default: return nil
         }
     }
@@ -134,13 +139,16 @@ public enum EditorKeyCommand: Equatable, Sendable {
     /// - Parameters:
     ///   - hasCommandModifiers: Command, Option or Control is held. Those chords belong to
     ///     the existing editor shortcuts (Cmd+C, Cmd+S, Cmd+Z), never to tool keys.
+    ///   - characters: what the key types without Shift.
+    ///   - keys: the tool and size keys, shared with the capture screen.
     ///   - isEditingText: a text field owns the keyboard, so every key is typing.
     public static func resolve(
         characters: String?,
         keyCode: UInt16,
         hasCommandModifiers: Bool,
         isEditingText: Bool,
-        hasShift: Bool = false
+        hasShift: Bool = false,
+        keys: Keymap = .defaults
     ) -> EditorKeyCommand? {
         guard !hasCommandModifiers, !isEditingText else { return nil }
         if keyCode == returnKeyCode || keyCode == keypadEnterKeyCode {
@@ -154,8 +162,13 @@ public enum EditorKeyCommand: Equatable, Sendable {
         case downArrowKeyCode: return .nudge(dx: 0, dy: step)
         default: break
         }
-        if characters == "[" || characters == "]" { return .changeSize(larger: characters == "]") }
-        guard let characters, let tool = AnnotationTool.tool(forKey: characters) else { return nil }
-        return .selectTool(tool)
+        guard let chord = KeyChord(keyCode: keyCode, character: characters, modifiers: hasShift ? .shift : []),
+              let command = keys.findInEditor(chord) else { return nil }
+        if let tool = command.tool { return .selectTool(tool) }
+        switch command {
+        case .bigger: return .changeSize(larger: true)
+        case .smaller: return .changeSize(larger: false)
+        default: return nil
+        }
     }
 }

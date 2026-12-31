@@ -4,6 +4,7 @@ import AppKit
 public struct EditorView: View {
     /// Redraws this view when the colour theme changes (C0.7).
     @ObservedObject private var themeController = ThemeController.shared
+    @ObservedObject private var keySettings = KeySettings.shared
     @ObservedObject var viewModel: EditorViewModel
     public var onClose: () -> Void
     
@@ -56,7 +57,10 @@ public struct EditorView: View {
     /// behind, `ink` in front; the accent stays for Copy.
     private var toolbar: some View {
         HStack(spacing: Quiet.Space.s3) {
-            MarkToolButtons(tools: AnnotationTool.editorTools, activeTool: viewModel.activeTool) { choose($0) }
+            MarkToolButtons(
+                tools: AnnotationTool.editorTools, activeTool: viewModel.activeTool,
+                tooltip: { $0.tooltip(key: keySettings.map.editorLabel($0)) }
+            ) { choose($0) }
 
             Spacer(minLength: 0)
 
@@ -89,7 +93,8 @@ public struct EditorView: View {
                 openPicker: $openPicker,
                 usesPopover: true,
                 change: { viewModel.setStyle(group: $0, $1) },
-                pickFromScreen: { pickFromScreen($0) }
+                pickFromScreen: { pickFromScreen($0) },
+                keys: keySettings.map
             )
             .padding(.horizontal, Quiet.Space.s4)
         }
@@ -213,19 +218,21 @@ public struct EditorView: View {
             }
 
             let flags = event.modifierFlags
-            if let larger = EditorKeyCommand.textSizeStep(
-                characters: event.charactersIgnoringModifiers,
-                hasCommand: flags.contains(.command), hasShift: flags.contains(.shift)
-            ), viewModel.stepTextSize(larger: larger) {
+            let isEditingText = window.firstResponder is NSText
+            let keys = KeySettings.shared.map
+            if let chord = KeyLayout.chord(of: event),
+               let larger = EditorKeyCommand.textSizeStep(chord, isEditingText: isEditingText, keys: keys),
+               viewModel.stepTextSize(larger: larger) {
                 return nil
             }
 
             let command = EditorKeyCommand.resolve(
-                characters: event.charactersIgnoringModifiers,
+                characters: KeyLayout.character(for: event.keyCode) ?? event.charactersIgnoringModifiers,
                 keyCode: event.keyCode,
                 hasCommandModifiers: !flags.intersection([.command, .option, .control]).isEmpty,
-                isEditingText: window.firstResponder is NSText,
-                hasShift: flags.contains(.shift)
+                isEditingText: isEditingText,
+                hasShift: flags.contains(.shift),
+                keys: keys
             )
 
             switch command {

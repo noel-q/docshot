@@ -77,14 +77,6 @@ struct MarkStyleTests {
         #expect(MarkStyle.nextTextSize(after: 10, larger: false) == 10)
     }
 
-    @Test("Cmd+Shift+> and Cmd+Shift+< are the text size keys, and nothing else is")
-    func textSizeKeys() {
-        #expect(EditorKeyCommand.textSizeStep(characters: ">", hasCommand: true, hasShift: true) == true)
-        #expect(EditorKeyCommand.textSizeStep(characters: "<", hasCommand: true, hasShift: true) == false)
-        #expect(EditorKeyCommand.textSizeStep(characters: ".", hasCommand: true, hasShift: false) == nil)
-        #expect(EditorKeyCommand.textSizeStep(characters: "c", hasCommand: true, hasShift: true) == nil)
-    }
-
     @Test("Colours survive the trip through the picker, to 8 bits")
     func colours() throws {
         for hex in ["#E63333", "#000000", "#FFFFFF", "#123456", "#00FF7F", "#8040C0"] {

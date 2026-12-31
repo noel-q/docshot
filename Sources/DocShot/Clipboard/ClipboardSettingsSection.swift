@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 struct ClipboardSettingsSection: View {
     @ObservedObject var themeController = ThemeController.shared
     @ObservedObject var controller = ClipboardHistoryController.shared
-    @ObservedObject private var hotkeyService = HotkeyService.shared
+    @ObservedObject private var keySettings = KeySettings.shared
 
     @State private var confirmingClear = false
     /// The open-history shortcut, changeable here too (Noel, 24 November 2026).
@@ -33,13 +33,14 @@ struct ClipboardSettingsSection: View {
                     detail: shortcutError ?? "Works from any app. Also in the DocShot menu in the menu bar.",
                     detailIsError: shortcutError != nil
                 ) {
-                    KeyHint(keys: hotkeyService.binding(for: .openWindow).shortcutDisplay)
+                    if keySettings.map[.openHistory] != nil { KeyHint(keys: keySettings.map.label(.openHistory)) }
                     Button("Change…") { editingShortcut = true }
                     Button("Reset") {
-                        shortcutError = hotkeyService.resetToDefault(.openWindow) ? nil : hotkeyService.lastError
+                        shortcutError = keySettings.set(.openHistory, to: KeyCommand.openHistory.defaultChord)
                     }
-                    .disabled(hotkeyService.isUsingDefault(.openWindow))
-                    .help("Reset to \(ShortcutAction.openWindow.defaultBinding.shortcutDisplay)")
+                    .disabled(keySettings.map.isDefault(.openHistory)
+                        || keySettings.map.problem(with: KeyCommand.openHistory.defaultChord, for: .openHistory) != nil)
+                    .help("Reset to \(KeyCommand.openHistory.defaultChord.label)")
                 }
                 SettingsDivider()
                 SettingsToggleRow(
@@ -91,15 +92,8 @@ struct ClipboardSettingsSection: View {
             controller.refreshPasteAccess()
         }
         .sheet(isPresented: $editingShortcut) {
-            CustomShortcutRecorder(
-                title: "\(ShortcutAction.openWindow.title) shortcut",
-                currentDisplay: hotkeyService.binding(for: .openWindow).shortcutDisplay
-            ) { keyCode, modifiers, keyDisplay in
-                let success = hotkeyService.setBinding(
-                    ShortcutBinding(keyCode: keyCode, modifiers: modifiers, keyDisplay: keyDisplay),
-                    for: .openWindow
-                )
-                shortcutError = success ? nil : hotkeyService.lastError
+            CustomShortcutRecorder(command: .openHistory) { chord, keyCode in
+                shortcutError = keySettings.set(.openHistory, to: chord, keyCode: keyCode)
             }
         }
         .confirmationDialog(ClipboardSettings.clearQuestion(controller.clearCount), isPresented: $confirmingClear) {

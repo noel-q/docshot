@@ -8,30 +8,6 @@ public enum CaptureFinish: Equatable, Sendable {
     case copy, save, float, edit
 }
 
-/// A key the capture screen understands.
-public enum CaptureKey: Equatable, Sendable {
-    case escape, returnKey, tab, space, delete, left, right, up, down
-    case character(Character)
-
-    /// - Parameter characters: what the key types, with Shift but no other modifier applied.
-    public init?(keyCode: UInt16, characters: String?) {
-        switch keyCode {
-        case 53: self = .escape
-        case 36, 76: self = .returnKey
-        case 48: self = .tab
-        case 49: self = .space
-        case 51, 117: self = .delete
-        case 123: self = .left
-        case 124: self = .right
-        case 125: self = .down
-        case 126: self = .up
-        default:
-            guard let character = characters?.lowercased().first else { return nil }
-            self = .character(character)
-        }
-    }
-}
-
 /// One press of the capture shortcut, from the frozen screen to a finished region or a cancel.
 /// It holds no pixels and knows no views, so every rule about keys and dragging is tested
 /// directly. All coordinates are the frozen desktop's pixels, from its top left.
@@ -86,6 +62,8 @@ public struct CaptureSession: Sendable {
     /// The text being changed, when typing started on one that exists.
     public private(set) var typingOver: UUID?
     public private(set) var outcome: Outcome?
+    /// Which keys do what.
+    public var keys: Keymap
 
     /// Which colour the eyedropper sets.
     private var eyedropperTarget = MarkColour.main
@@ -100,13 +78,14 @@ public struct CaptureSession: Sendable {
 
     public init(
         setup: Setup, pointer: CGPoint, keepsRegion: Bool = false, style: MarkStyle = MarkStyle(),
-        previous: [AnnotationItem] = []
+        previous: [AnnotationItem] = [], keys: Keymap = .defaults
     ) {
         self.setup = setup
         self.pointer = pointer
         self.keepsRegion = keepsRegion
         self.style = style
         self.previous = previous
+        self.keys = keys
         updateHover()
     }
 
@@ -282,50 +261,48 @@ public struct CaptureSession: Sendable {
 
     /// Returns true when the key meant something here.
     @discardableResult
-    public mutating func key(_ key: CaptureKey, modifiers: CaptureModifiers = []) -> Bool {
+    public mutating func key(_ chord: KeyChord) -> Bool {
         guard outcome == nil, typingAt == nil else { return false }
-        if modifiers.contains(.command) {
-            guard case .character(let letter) = key else { return false }
-            switch letter {
-            case ">": return stepTextSize(larger: true)
-            case "<": return stepTextSize(larger: false)
-            case "z":
-                if modifiers.contains(.shift) { redo() } else { undo() }
+        // Escape and the arrows are always these, so there is always a way out.
+        if chord.modifiers.isSubset(of: .shift) {
+            let step: CGFloat = chord.modifiers.contains(.shift) ? 10 : 1
+            switch chord.key {
+            case "esc":
+                escape()
                 return true
-            case "y":
-                redo()
-                return true
-            case "c": return finish(.copy)
-            case "s": return finish(.save)
-            case "f": return finish(.float)
-            case "e": return finish(.edit)
-            default: return false
+            case "left": return nudge(-step, 0)
+            case "right": return nudge(step, 0)
+            case "up": return nudge(0, -step)
+            case "down": return nudge(0, step)
+            // Space carries the region along; the view passes that as a modifier.
+            case "space" where drag != nil: return true
+            default: break
             }
         }
-        guard !modifiers.contains(.option) else { return false }
-
-        let step: CGFloat = modifiers.contains(.shift) ? 10 : 1
-        switch key {
-        case .escape: escape()
-        case .returnKey: return finish(.shortcut)
-        case .tab: setTool(.region)
-        case .space:
-            // During a drag Space carries the region along; the view passes that as a modifier.
-            guard drag == nil else { return true }
-            return take(setup.desktop)
+        guard let command = keys.find(chord, in: .capture) else { return false }
+        if let tool = command.tool {
+            setTool(tool)
+            return true
+        }
+        switch command {
+        case .copy: return finish(.copy)
+        case .save: return finish(.save)
+        case .float: return finish(.float)
+        case .edit: return finish(.edit)
+        case .finish: return finish(.shortcut)
+        case .everything: return take(setup.desktop)
+        case .thisDisplay: return take(activeDisplay)
+        case .undo: undo()
+        case .redo: redo()
+        case .bringBack: bringBack()
         case .delete:
             if let selectedID { remove(selectedID) } else if region != nil { clearRegion() }
-        case .left: return nudge(-step, 0)
-        case .right: return nudge(step, 0)
-        case .up: return nudge(0, -step)
-        case .down: return nudge(0, step)
-        case .character("`"): return take(activeDisplay)
-        case .character("["): return changeSize(larger: false)
-        case .character("]"): return changeSize(larger: true)
-        case .character("g"): bringBack()
-        case .character(let letter):
-            guard let tool = AnnotationTool.tool(forKey: String(letter)) else { return false }
-            setTool(tool)
+        case .bigger: return changeSize(larger: true)
+        case .smaller: return changeSize(larger: false)
+        case .textBigger: return stepTextSize(larger: true)
+        case .textSmaller: return stepTextSize(larger: false)
+        // The view takes the picture again; there are no pixels here.
+        default: return false
         }
         return true
     }

@@ -60,6 +60,8 @@ struct MarkOptionsRow: View {
     let usesPopover: Bool
     let change: Change
     let pickFromScreen: (MarkColour) -> Void
+    /// The shortcuts to show in tooltips.
+    var keys: Keymap = .defaults
 
     static let height: CGFloat = 40
 
@@ -179,11 +181,16 @@ struct MarkOptionsRow: View {
             .frame(height: Quiet.Space.s6)
     }
 
+    private func sizeHelp(_ limit: MarkLimit, _ label: String) -> String {
+        let labels = [keys.label(.smaller), keys.label(.bigger)].filter { !$0.isEmpty }
+        return limit == .cornerRadius || labels.isEmpty ? label : "\(label) (\(labels.joined(separator: " and ")))"
+    }
+
     private func slider(_ limit: MarkLimit, _ label: String) -> some View {
         MarkSlider(label: label, value: style[limit], range: limit.range) { value, group in
             change(group) { $0[limit] = value }
         }
-        .help(limit == .cornerRadius ? label : "\(label) ([ and ])")
+        .help(sizeHelp(limit, label))
     }
 
     // MARK: Colours

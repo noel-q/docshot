@@ -407,7 +407,7 @@ struct CompactSettingsView: View {
                 }
                 SettingsDivider()
                 SettingsRow(title: "Open history") {
-                    KeyHint(keys: hotkeyService.binding(for: .openWindow).shortcutDisplay)
+                    if !hotkeyService.isCleared(.openWindow) { KeyHint(keys: hotkeyService.label(for: .openWindow)) }
                     Button("Change…") { onExpand(3) }
                 }
             }
@@ -938,89 +938,128 @@ struct ShortcutsSettingsView: View {
         ("Clear the search, then close", "esc"),
     ]
 
-    /// The capture screen's keys, for the same reason.
+    /// What the capture screen always does, whatever is chosen here.
     static let captureKeys: [(action: String, keys: String)] = [
-        ("Choose the region", "tab"),
-        ("Square region", "⇧ drag"),
-        ("Move the region while drawing it", "space"),
-        ("Keep the region open", "⌥ drag"),
-        ("Nudge the region or mark", "← → ↑ ↓"),
-        ("Take this display", "`"),
-        ("Take everything", "space"),
-        ("Copy, save, float or edit", "⌘C ⌘S ⌘F ⌘E"),
-        ("Smaller or larger", "[ ]"),
-        ("Bring back the last drawings", "G"),
-        ("Take the picture again", "⌘R"),
         ("Go back a step, then cancel", "esc"),
+        ("Nudge the region or mark", "← → ↑ ↓"),
+        ("Square region", "⇧ drag"),
+        ("Move the region while drawing it", "hold space"),
+        ("Keep the region open", "⌥ drag"),
     ]
 
     @ObservedObject private var themeController = ThemeController.shared
-    @ObservedObject private var hotkeyService = HotkeyService.shared
-    @State private var registrationError: String? = HotkeyService.shared.lastError
-    @State private var recorderAction: ShortcutAction?
+    @ObservedObject private var keySettings = KeySettings.shared
+    @State private var recorded: KeyCommand?
+    /// What is wrong with a shortcut, under its row.
+    @State private var problems: [KeyCommand: String] = [:]
+    /// A reset that would take a key from something else, waiting for a yes.
+    @State private var pendingReset: KeyCommand?
+    @State private var confirmsResetAll = false
 
     var body: some View {
         SettingsPage {
-            SettingsGroup(
-                title: "Shortcuts",
-                note: registrationError == nil ? "Saved at once and active everywhere." : nil
-            ) {
-                let actions = ShortcutAction.allCases.filter(\.isRegistrable)
-                ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
-                    if index > 0 { SettingsDivider() }
-                    SettingsRow(title: action.title) {
-                        KeyHint(keys: hotkeyService.binding(for: action).shortcutDisplay)
-                        Button("Change…") { recorderAction = action }
-                        Button("Reset") {
-                            let success = hotkeyService.resetToDefault(action)
-                            registrationError = success ? nil : hotkeyService.lastError
-                        }
-                        .disabled(hotkeyService.isUsingDefault(action))
-                        .help("Reset to \(action.defaultBinding.shortcutDisplay)")
-                    }
-                }
+            group("In any app", note: "Saved at once and active everywhere.", scope: .anywhere)
+            group(
+                "On the capture screen",
+                note: "The tool and size keys work in the editor too, when they have no ⌘, ⌃ or ⌥.", scope: .capture
+            )
+            fixedGroup("Always on the capture screen", note: "These cannot be changed.", keys: Self.captureKeys)
+            group(
+                "On a preview card",
+                note: "These work while the pointer is on a card. A key by itself, such as C, is also a key you type with, so it only works for \(Int(CardKeyWatch.typingKeySeconds)) seconds after you move the pointer over the card. The keys on the card are lit while they work.",
+                scope: .card
+            )
+            Button("Reset every shortcut…") { confirmsResetAll = true }
+                .disabled(keySettings.map == .defaults)
+            fixedGroup(
+                "In the DocShot window",
+                note: "These work while the DocShot window is open, and cannot be changed. Typing goes straight into the search.",
+                keys: Self.windowKeys
+            )
+        }
+        .onAppear { findConflicts() }
+        .onChange(of: keySettings.map) { findConflicts() }
+        .sheet(item: $recorded) { command in
+            CustomShortcutRecorder(command: command) { chord, keyCode in
+                set(command, to: chord, keyCode: keyCode)
             }
-            if let registrationError {
-                Label(registrationError, systemImage: "exclamationmark.triangle")
-                    .font(Quiet.Font.caption)
-                    .foregroundStyle(Quiet.danger)
+        }
+        .confirmationDialog(
+            pendingProblem?.message ?? "", isPresented: Binding(get: { pendingReset != nil }, set: { if !$0 { pendingReset = nil } }),
+            presenting: pendingReset
+        ) { command in
+            Button("Use it here instead") { set(command, to: command.defaultChord) }
+            Button("Leave it as it was", role: .cancel) {}
+        }
+        .confirmationDialog("Put every shortcut back to the usual one?", isPresented: $confirmsResetAll) {
+            Button("Reset every shortcut", role: .destructive) {
+                let refused = keySettings.resetAll()
+                findConflicts()
+                if let refused { problems[.takeScreenshot] = refused }
             }
-            SettingsGroup(
-                title: "On the capture screen",
-                note: "Each tool shows its key when you point at it."
-            ) {
-                ForEach(Array(Self.captureKeys.enumerated()), id: \.offset) { index, key in
-                    if index > 0 { SettingsDivider() }
-                    SettingsRow(title: key.action) {
-                        KeyHint(keys: key.keys)
-                    }
-                }
+            Button("Cancel", role: .cancel) {}
+        }
+    }
+
+    private var pendingProblem: KeyProblem? {
+        pendingReset.flatMap { keySettings.map.problem(with: $0.defaultChord, for: $0) }
+    }
+
+    private func group(_ title: String, note: String, scope: KeyCommand.Scope) -> some View {
+        SettingsGroup(title: title, note: note) {
+            ForEach(Array(KeyCommand.all(in: scope).enumerated()), id: \.element) { index, command in
+                if index > 0 { SettingsDivider() }
+                row(command)
             }
-            SettingsGroup(
-                title: "In the DocShot window",
-                note: "These work while the DocShot window is open, and cannot be changed. Typing goes straight into the search."
-            ) {
-                ForEach(Array(Self.windowKeys.enumerated()), id: \.offset) { index, key in
-                    if index > 0 { SettingsDivider() }
-                    SettingsRow(title: key.action) {
-                        KeyHint(keys: key.keys)
-                    }
+        }
+    }
+
+    private func row(_ command: KeyCommand) -> some View {
+        let label = keySettings.map.label(command)
+        return SettingsRow(title: command.name, detail: problems[command], detailIsError: problems[command] != nil) {
+            if label.isEmpty {
+                Text("None").font(Quiet.Font.caption).foregroundStyle(Quiet.inkFaint)
+            } else {
+                KeyHint(keys: label)
+            }
+            Button("Change…") { recorded = command }
+                .accessibilityLabel("Change the shortcut for \(command.name)")
+            EditorIconButton(
+                "arrow.uturn.backward", help: "Reset to \(command.defaultChord.label)", disabled: keySettings.map.isDefault(command)
+            ) { reset(command) }
+            EditorIconButton("xmark", help: "Remove the shortcut", disabled: label.isEmpty) { set(command, to: nil) }
+        }
+    }
+
+    private func fixedGroup(_ title: String, note: String, keys: [(action: String, keys: String)]) -> some View {
+        SettingsGroup(title: title, note: note) {
+            ForEach(Array(keys.enumerated()), id: \.offset) { index, key in
+                if index > 0 { SettingsDivider() }
+                SettingsRow(title: key.action) {
+                    KeyHint(keys: key.keys)
                 }
             }
         }
-        .onAppear { registrationError = HotkeyService.shared.lastError }
-        .sheet(item: $recorderAction) { action in
-            CustomShortcutRecorder(
-                title: "\(action.title) shortcut",
-                currentDisplay: hotkeyService.binding(for: action).shortcutDisplay
-            ) { keyCode, modifiers, keyDisplay in
-                let success = hotkeyService.setBinding(
-                    ShortcutBinding(keyCode: keyCode, modifiers: modifiers, keyDisplay: keyDisplay),
-                    for: action
-                )
-                registrationError = success ? nil : hotkeyService.lastError
-            }
+    }
+
+    private func set(_ command: KeyCommand, to chord: KeyChord?, keyCode: UInt32? = nil) {
+        let refused = keySettings.set(command, to: chord, keyCode: keyCode)
+        findConflicts()
+        if let refused { problems[command] = refused }
+    }
+
+    private func reset(_ command: KeyCommand) {
+        if keySettings.map.problem(with: command.defaultChord, for: command) == nil {
+            set(command, to: command.defaultChord)
+        } else {
+            pendingReset = command
         }
+    }
+
+    private func findConflicts() {
+        problems = Dictionary(uniqueKeysWithValues: KeyCommand.allCases.compactMap { command in
+            keySettings.conflict(with: command).map { (command, $0) }
+        })
     }
 }
 

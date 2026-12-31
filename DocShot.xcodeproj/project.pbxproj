@@ -256,6 +256,16 @@
 		E693BA823FC8608FDBBFCC1C /* CaptureToolbarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6877E68AF3E23854EE078AC /* CaptureToolbarView.swift */; };
 		E65954BAE2583AD6CED61E2B /* CaptureOverlayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B885A8FAFFCDA5400022E2 /* CaptureOverlayView.swift */; };
 		E6335C397CD127ED6663AFF6 /* CaptureGeometryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6A2776F4EE56880929B3A70 /* CaptureGeometryTests.swift */; };
+		E6F447F4CFC8E34BD6FAD02F /* KeyChord.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DE6FCF4601D09601D731A7 /* KeyChord.swift */; };
+		E6FFE900B94E9AD3A449311A /* KeyChord.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6DE6FCF4601D09601D731A7 /* KeyChord.swift */; };
+		E69A2C0FB67C4F5292A0F46D /* Keymap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E659275409036158FB597003 /* Keymap.swift */; };
+		E608AFEAE0185C984158080D /* Keymap.swift in Sources */ = {isa = PBXBuildFile; fileRef = E659275409036158FB597003 /* Keymap.swift */; };
+		E6AB585770C14F8B55DE8C1C /* KeyLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6124FDCED0260459BF0AD77 /* KeyLayout.swift */; };
+		E6A2B6E0E507D66C3BBCB685 /* KeyLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6124FDCED0260459BF0AD77 /* KeyLayout.swift */; };
+		E6DF47B0B23CDFCDD5D283D2 /* KeySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E62AD7FA0689F73D881639CE /* KeySettings.swift */; };
+		E632FA40D5D1BB85A3AC6C07 /* KeySettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E62AD7FA0689F73D881639CE /* KeySettings.swift */; };
+		E62AC8A2748A8CBBEB3AC841 /* KeymapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E647076A53E6BA5E2A2905CA /* KeymapTests.swift */; };
+		E6FC63D4440ED1C2419FE1D7 /* KeySettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6B2739E3F2175D2CD2A037B /* KeySettingsTests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -444,6 +454,12 @@
 		E6877E68AF3E23854EE078AC /* CaptureToolbarView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureToolbarView.swift; path = Sources/DocShot/Capture/CaptureToolbarView.swift; sourceTree = "<group>"; };
 		E6B885A8FAFFCDA5400022E2 /* CaptureOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureOverlayView.swift; path = Sources/DocShot/Capture/CaptureOverlayView.swift; sourceTree = "<group>"; };
 		E6A2776F4EE56880929B3A70 /* CaptureGeometryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = CaptureGeometryTests.swift; path = Tests/DocShotTests/CaptureGeometryTests.swift; sourceTree = "<group>"; };
+		E6DE6FCF4601D09601D731A7 /* KeyChord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeyChord.swift; path = Sources/DocShot/Models/KeyChord.swift; sourceTree = "<group>"; };
+		E659275409036158FB597003 /* Keymap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = Keymap.swift; path = Sources/DocShot/Models/Keymap.swift; sourceTree = "<group>"; };
+		E6124FDCED0260459BF0AD77 /* KeyLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeyLayout.swift; path = Sources/DocShot/Services/KeyLayout.swift; sourceTree = "<group>"; };
+		E62AD7FA0689F73D881639CE /* KeySettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeySettings.swift; path = Sources/DocShot/Services/KeySettings.swift; sourceTree = "<group>"; };
+		E647076A53E6BA5E2A2905CA /* KeymapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeymapTests.swift; path = Tests/DocShotTests/KeymapTests.swift; sourceTree = "<group>"; };
+		E6B2739E3F2175D2CD2A037B /* KeySettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = KeySettingsTests.swift; path = Tests/DocShotTests/KeySettingsTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -620,6 +636,10 @@
 				E64811EBD74454D895712C0C /* CaptureScreenModel.swift */,
 				E6877E68AF3E23854EE078AC /* CaptureToolbarView.swift */,
 				E6B885A8FAFFCDA5400022E2 /* CaptureOverlayView.swift */,
+				E6DE6FCF4601D09601D731A7 /* KeyChord.swift */,
+				E659275409036158FB597003 /* Keymap.swift */,
+				E6124FDCED0260459BF0AD77 /* KeyLayout.swift */,
+				E62AD7FA0689F73D881639CE /* KeySettings.swift */,
 			);
 			name = Sources;
 			sourceTree = "<group>";
@@ -678,6 +698,8 @@
 				E67AA8DC9645AD522CC3D583 /* CaptureSessionTests.swift */,
 				E65D13030D369F997BEAD4ED /* FrozenDesktopTests.swift */,
 				E6A2776F4EE56880929B3A70 /* CaptureGeometryTests.swift */,
+				E647076A53E6BA5E2A2905CA /* KeymapTests.swift */,
+				E6B2739E3F2175D2CD2A037B /* KeySettingsTests.swift */,
 			);
 			name = Tests;
 			sourceTree = "<group>";
@@ -898,6 +920,10 @@
 				E6B9276BEE1E3B08D20E9106 /* CaptureScreenModel.swift in Sources */,
 				E693BA823FC8608FDBBFCC1C /* CaptureToolbarView.swift in Sources */,
 				E65954BAE2583AD6CED61E2B /* CaptureOverlayView.swift in Sources */,
+				E6F447F4CFC8E34BD6FAD02F /* KeyChord.swift in Sources */,
+				E69A2C0FB67C4F5292A0F46D /* Keymap.swift in Sources */,
+				E6AB585770C14F8B55DE8C1C /* KeyLayout.swift in Sources */,
+				E6DF47B0B23CDFCDD5D283D2 /* KeySettings.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1027,6 +1053,12 @@
 				E627EC5DDFD838EE65B99620 /* CaptureSessionTests.swift in Sources */,
 				E6CC82B978A94AB72A160C6E /* FrozenDesktopTests.swift in Sources */,
 				E6335C397CD127ED6663AFF6 /* CaptureGeometryTests.swift in Sources */,
+				E6FFE900B94E9AD3A449311A /* KeyChord.swift in Sources */,
+				E608AFEAE0185C984158080D /* Keymap.swift in Sources */,
+				E6A2B6E0E507D66C3BBCB685 /* KeyLayout.swift in Sources */,
+				E632FA40D5D1BB85A3AC6C07 /* KeySettings.swift in Sources */,
+				E62AC8A2748A8CBBEB3AC841 /* KeymapTests.swift in Sources */,
+				E6FC63D4440ED1C2419FE1D7 /* KeySettingsTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

@@ -52,7 +52,7 @@ struct ColourPickerPanel: View {
                     }
                     .accessibilityLabel("Hex code")
                 Spacer(minLength: 0)
-                EditorIconButton("eyedropper", help: "Pick from the screen (I)", action: pickFromScreen)
+                EditorIconButton("eyedropper", help: "Pick from the screen", action: pickFromScreen)
             }
             swatches
             if let opacity {

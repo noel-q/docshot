@@ -157,7 +157,7 @@ private struct KeyRow: View {
 
     var body: some View {
         SettingsRow(title: title, detail: detail) {
-            KeyHint(keys: keys)
+            if !keys.isEmpty { KeyHint(keys: keys) }
         }
     }
 }
@@ -177,11 +177,11 @@ private struct WelcomePage: View {
             )
         }
         SettingsGroup(title: "Your shortcuts", note: "They work from any app. Change them in Settings, under Shortcuts.") {
-            KeyRow(title: "Take a screenshot", keys: hotkeys.binding(for: .screenshot).shortcutDisplay)
+            KeyRow(title: "Take a screenshot", keys: hotkeys.label(for: .screenshot))
             SettingsDivider()
-            KeyRow(title: "Record the screen", detail: "Press again to stop.", keys: hotkeys.binding(for: .record).shortcutDisplay)
+            KeyRow(title: "Record the screen", detail: "Press again to stop.", keys: hotkeys.label(for: .record))
             SettingsDivider()
-            KeyRow(title: "Open clipboard history", keys: hotkeys.binding(for: .openWindow).shortcutDisplay)
+            KeyRow(title: "Open clipboard history", keys: hotkeys.label(for: .openWindow))
         }
     }
 }
@@ -192,7 +192,7 @@ private struct ScreenshotsPage: View {
     var body: some View {
         PageHeading(
             page: .screenshots,
-            text: "Press \(hotkeys.binding(for: .screenshot).shortcutDisplay), then click a window or drag over an area. Escape cancels."
+            text: "\(hotkeys.isCleared(.screenshot) ? "Choose Capture Screenshot in the menu" : "Press \(hotkeys.label(for: .screenshot))"), then click a window or drag over an area. Escape cancels."
         )
         SettingsGroup(
             title: "Then a preview shows in the corner",
@@ -200,7 +200,7 @@ private struct ScreenshotsPage: View {
         ) {
             ForEach(Array([PreviewThumbnailAction.copy, .save, .edit, .discard].enumerated()), id: \.offset) { index, action in
                 if index > 0 { SettingsDivider() }
-                KeyRow(title: action.title, keys: action.keyHint)
+                KeyRow(title: action.title, keys: KeySettings.shared.map.label(action.command))
             }
         }
     }
@@ -210,10 +210,10 @@ private struct RecordingPage: View {
     @ObservedObject private var hotkeys = HotkeyService.shared
 
     var body: some View {
-        let record = hotkeys.binding(for: .record).shortcutDisplay
+        let record = hotkeys.label(for: .record)
         PageHeading(
             page: .recording,
-            text: "Press \(record), click a window or drag over an area on one display, then press Return to start."
+            text: "\(record.isEmpty ? "Choose Record Screen in the menu" : "Press \(record)"), click a window or drag over an area on one display, then press Return to start."
         )
         SettingsGroup(title: "While it records", note: "Nothing is kept until you choose.") {
             KeyRow(title: "Stop", detail: "Or the Stop button in the small panel that shows while recording, or Stop Recording in the menu.", keys: record)
@@ -252,7 +252,7 @@ private struct ClipboardPage: View {
                 isOn: Binding(get: { history.isEnabled }, set: { history.setEnabled($0) })
             )
             SettingsDivider()
-            KeyRow(title: "Open history", keys: hotkeys.binding(for: .openWindow).shortcutDisplay)
+            KeyRow(title: "Open history", keys: hotkeys.label(for: .openWindow))
         }
     }
 }

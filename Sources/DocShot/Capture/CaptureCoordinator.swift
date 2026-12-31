@@ -5,7 +5,11 @@ import SwiftUI
 public final class CaptureCoordinator: ObservableObject {
     public static let shared = CaptureCoordinator()
     
-    @Published public private(set) var state: CaptureState = .idle
+    /// A capture needs Escape, Cmd+C and the rest, so the preview cards let go of their keys while
+    /// it lasts.
+    @Published public private(set) var state: CaptureState = .idle {
+        didSet { if state != oldValue { PreviewThumbnailController.shared.updateKeys() } }
+    }
     @Published public var permissionDeniedReason: String?
     @Published public var errorMessage: String?
     
@@ -120,7 +124,6 @@ public final class CaptureCoordinator: ObservableObject {
     }
 
     private func beginCaptureRequest() {
-
         state = .capturing
         Task { [weak self] in
             guard let self else { return }
@@ -242,7 +245,8 @@ public final class CaptureCoordinator: ObservableObject {
             pointer: frozen.point(fromGlobal: pointer),
             keepsRegion: CaptureSettings.current.keepsRegion,
             style: .remembered(),
-            previous: lastMarks
+            previous: lastMarks,
+            keys: KeySettings.shared.map
         )
         let model = CaptureScreenModel(session: session, frozen: frozen, windows: eligibleWindows)
         model.redraw = { [weak self] in self?.overlayViews.forEach { $0.refresh() } }
@@ -497,13 +501,10 @@ public final class CaptureCoordinator: ObservableObject {
                 screen.keyUp(event)
                 return event
             }
-            let flags = event.modifierFlags
             if event.window?.firstResponder is NSText {
                 // A text field owns the keyboard, but the text size keys work while typing.
-                if let larger = EditorKeyCommand.textSizeStep(
-                    characters: event.charactersIgnoringModifiers,
-                    hasCommand: flags.contains(.command), hasShift: flags.contains(.shift)
-                ), screen.session.typingAt != nil {
+                if screen.session.typingAt != nil, let chord = KeyLayout.chord(of: event),
+                   let larger = EditorKeyCommand.textSizeStep(chord, isEditingText: true, keys: screen.session.keys) {
                     screen.perform { $0.stepTextSize(larger: larger) }
                     return nil
                 }

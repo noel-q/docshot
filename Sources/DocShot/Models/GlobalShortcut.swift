@@ -76,6 +76,29 @@ public struct ShortcutBinding: Equatable, Sendable {
     }
 }
 
+extension ShortcutBinding {
+    /// The same shortcut as the rest of DocShot knows it.
+    public var chord: KeyChord {
+        var held: KeyChord.Modifiers = []
+        if modifiers & UInt32(controlKey) != 0 { held.insert(.control) }
+        if modifiers & UInt32(optionKey) != 0 { held.insert(.option) }
+        if modifiers & UInt32(shiftKey) != 0 { held.insert(.shift) }
+        if modifiers & UInt32(cmdKey) != 0 { held.insert(.command) }
+        // A key with a name goes by its place; the rest by what was saved with it.
+        return UInt16(exactly: keyCode).flatMap { KeyChord(keyCode: $0, character: nil, modifiers: held) }
+            ?? KeyChord(savedLabel: keyDisplay, held)
+    }
+
+    public init(chord: KeyChord, keyCode: UInt32) {
+        var held: UInt32 = 0
+        if chord.modifiers.contains(.control) { held |= UInt32(controlKey) }
+        if chord.modifiers.contains(.option) { held |= UInt32(optionKey) }
+        if chord.modifiers.contains(.shift) { held |= UInt32(shiftKey) }
+        if chord.modifiers.contains(.command) { held |= UInt32(cmdKey) }
+        self.init(keyCode: keyCode, modifiers: held, keyDisplay: chord.savedLabel)
+    }
+}
+
 public enum HotkeyDisplay {
     public static func shortcut(modifiers: UInt32, keyDisplay: String) -> String {
         var result = ""
@@ -83,7 +106,8 @@ public enum HotkeyDisplay {
         if modifiers & UInt32(optionKey) != 0 { result += "⌥" }
         if modifiers & UInt32(shiftKey) != 0 { result += "⇧" }
         if modifiers & UInt32(cmdKey) != 0 { result += "⌘" }
-        return result + keyDisplay.uppercased()
+        // A key that goes by a name, such as space, keeps it as it is.
+        return result + (keyDisplay.count == 1 ? keyDisplay.uppercased() : keyDisplay)
     }
 }
 
@@ -138,14 +162,25 @@ public struct ShortcutStore {
         override(for: action) ?? action.defaultBinding
     }
 
+    /// The action was left with no shortcut on purpose.
+    public func isCleared(_ action: ShortcutAction) -> Bool {
+        defaults.object(forKey: key(action, "cleared")) as? Bool ?? false
+    }
+
+    public func setCleared(_ action: ShortcutAction) {
+        clearOverride(for: action)
+        defaults.set(true, forKey: key(action, "cleared"))
+    }
+
     public func setOverride(_ binding: ShortcutBinding, for action: ShortcutAction) {
         defaults.set(Int(binding.keyCode), forKey: key(action, "keyCode"))
         defaults.set(Int(binding.modifiers), forKey: key(action, "modifiers"))
         defaults.set(binding.keyDisplay, forKey: key(action, "keyDisplay"))
+        defaults.removeObject(forKey: key(action, "cleared"))
     }
 
     public func clearOverride(for action: ShortcutAction) {
-        for field in ["keyCode", "modifiers", "keyDisplay"] {
+        for field in ["keyCode", "modifiers", "keyDisplay", "cleared"] {
             defaults.removeObject(forKey: key(action, field))
         }
     }

@@ -81,13 +81,21 @@ struct CaptureToolbarOverlay: View {
         if isHere, model.hints.showsLens {
             VStack(spacing: Quiet.Space.s2) {
                 if model.hints.showsHelp {
-                    pill("Drag a region or click a window. ⌥ keeps it open, space takes everything, ` this display. esc cancels.")
+                    pill(help)
                 }
                 colourChip
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, Quiet.Space.s12)
         }
+    }
+
+    private var help: String {
+        let keys = model.session.keys
+        var parts = ["⌥ keeps it open"]
+        if keys[.everything] != nil { parts.append("\(keys.label(.everything)) takes everything") }
+        if keys[.thisDisplay] != nil { parts.append("\(keys.label(.thisDisplay)) takes this display") }
+        return "Drag a region or click a window. \(parts.joined(separator: ", ")). esc cancels."
     }
 
     private func pill(_ text: String) -> some View {
@@ -138,14 +146,14 @@ private struct CaptureToolbar: View {
         VStack(spacing: Quiet.Space.s2) {
             panel {
                 HStack(spacing: Quiet.Space.s2) {
-                    MarkToolButtons(tools: AnnotationTool.captureTools, activeTool: bar.tool, tooltip: { Self.tooltip($0) }) { tool in
+                    MarkToolButtons(tools: AnnotationTool.captureTools, activeTool: bar.tool, tooltip: { tooltip($0) }) { tool in
                         model.act { $0.setTool(tool) }
                     }
                     QuietRule(vertical: true)
-                    EditorIconButton("arrow.uturn.backward", help: "Undo (⌘Z)", disabled: !bar.canUndo) { model.act { $0.undo() } }
-                    EditorIconButton("arrow.uturn.forward", help: "Redo (⇧⌘Z)", disabled: !bar.canRedo) { model.act { $0.redo() } }
+                    EditorIconButton("arrow.uturn.backward", help: keys.titled("Undo", .undo), disabled: !bar.canUndo) { model.act { $0.undo() } }
+                    EditorIconButton("arrow.uturn.forward", help: keys.titled("Redo", .redo), disabled: !bar.canRedo) { model.act { $0.redo() } }
                     if bar.canBringBack {
-                        EditorIconButton("clock.arrow.circlepath", help: "Bring back the last drawings (G)") {
+                        EditorIconButton("clock.arrow.circlepath", help: keys.titled("Bring back the last drawings", .bringBack)) {
                             model.act { $0.bringBack() }
                         }
                     }
@@ -168,7 +176,8 @@ private struct CaptureToolbar: View {
                     openPicker: $model.openPicker,
                     usesPopover: false,
                     change: { group, change in model.perform { $0.setStyle(group: group, change) } },
-                    pickFromScreen: { target in model.act { $0.setTool(.eyedropper, target: target) } }
+                    pickFromScreen: { target in model.act { $0.setTool(.eyedropper, target: target) } },
+                    keys: keys
                 )
                 panel { row }
                 if let target = model.openPicker {
@@ -178,19 +187,26 @@ private struct CaptureToolbar: View {
         }
     }
 
-    private static func tooltip(_ tool: AnnotationTool) -> String {
-        tool == .region ? "Region (tab)" : tool.tooltip
+    private var keys: Keymap { model.session.keys }
+
+    private func tooltip(_ tool: AnnotationTool) -> String {
+        tool == .region ? keys.titled("Region", .region) : tool.tooltip(key: keys.label(tool.command))
+    }
+
+    /// A button's name with its shortcut beside it, if it has one.
+    private func title(_ name: String, _ command: KeyCommand) -> String {
+        keys[command] == nil ? name : "\(name)  \(keys.label(command))"
     }
 
     private var finishButtons: some View {
         HStack(spacing: Quiet.Space.s2) {
-            finishButton("Float  ⌘F", .float, "Keep it on top of other windows")
-            finishButton("Save…  ⌘S", .save, "Save a PNG")
-            finishButton("Edit  ⌘E", .edit, "Open it in the editor")
+            finishButton(title("Float", .float), .float, "Keep it on top of other windows")
+            finishButton(title("Save…", .save), .save, "Save a PNG")
+            finishButton(title("Edit", .edit), .edit, "Open it in the editor")
             Button {
                 model.act { $0.finish(.copy) }
             } label: {
-                AccentButtonLabel("Copy  ⌘C")
+                AccentButtonLabel(title("Copy", .copy))
             }
             .buttonStyle(.borderedProminent)
             .tint(Quiet.accent)
@@ -215,7 +231,7 @@ private struct CaptureToolbar: View {
                     model.perform { $0.keepsRegion = isOn }
                 }
             ))
-            Button("Take the picture again  ⌘R") { model.retake() }
+            Button(title("Take the picture again", .retake)) { model.retake() }
         }
         .toggleStyle(.checkbox)
         .font(Quiet.Font.ui)

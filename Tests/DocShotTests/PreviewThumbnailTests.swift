@@ -5,81 +5,10 @@ import CoreGraphics
 @Suite("Preview Thumbnail Tests")
 struct PreviewThumbnailTests {
 
-    // MARK: - Keys
-
-    @Test("Return and keypad Enter copy")
-    func testReturnCopies() {
-        for keyCode in [PreviewThumbnailKeyCommand.returnKeyCode, PreviewThumbnailKeyCommand.keypadEnterKeyCode] {
-            #expect(PreviewThumbnailKeyCommand.resolve(
-                characters: "\r", keyCode: keyCode, hasCommand: false, hasOtherModifiers: false
-            ) == .copy)
-        }
-    }
-
-    @Test("Escape discards")
-    func testEscapeDiscards() {
-        #expect(PreviewThumbnailKeyCommand.resolve(
-            characters: "\u{1b}", keyCode: PreviewThumbnailKeyCommand.escapeKeyCode,
-            hasCommand: false, hasOtherModifiers: false
-        ) == .discard)
-    }
-
-    @Test("Cmd+C copies and Cmd+S saves, in either case")
-    func testCommandKeys() {
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "c", keyCode: 8, hasCommand: true, hasOtherModifiers: false) == .copy)
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "C", keyCode: 8, hasCommand: true, hasOtherModifiers: false) == .copy)
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "s", keyCode: 1, hasCommand: true, hasOtherModifiers: false) == .save)
-    }
-
-    @Test("The button row is exactly Copy, five icon buttons and six gaps: 328 points")
+    @Test("The button row is exactly Copy, five icon buttons and six gaps: 340 points")
     func testButtonRowWidth() {
-        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(84 + 5 * 44 + 6 * 4))
-        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(328))
-    }
-
-    @Test("Cmd+F floats and Cmd+R chooses the region again")
-    func testFloatAndRecapture() {
-        #expect(PreviewThumbnailAction.float.keyHint == "⌘F")
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "f", keyCode: 3, hasCommand: true, hasOtherModifiers: false) == .float)
-        #expect(PreviewThumbnailAction.recapture.keyHint == "⌘R")
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "r", keyCode: 15, hasCommand: true, hasOtherModifiers: false) == .recapture)
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "f", keyCode: 3, hasCommand: false, hasOtherModifiers: false) == nil)
-    }
-
-    @Test("Cmd+E opens the editor; plain E does nothing")
-    func testEdit() {
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "e", keyCode: 14, hasCommand: true, hasOtherModifiers: false) == .edit)
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "E", keyCode: 14, hasCommand: true, hasOtherModifiers: false) == .edit)
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "e", keyCode: 14, hasCommand: false, hasOtherModifiers: false) == nil)
-    }
-
-    @Test("Every button's key hint is a key the thumbnail answers")
-    func testHintsMatchKeys() {
-        #expect(PreviewThumbnailAction.copy.keyHint == "↵")
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "\r", keyCode: 36, hasCommand: false, hasOtherModifiers: false) == .copy)
-        #expect(PreviewThumbnailAction.save.keyHint == "⌘S")
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "s", keyCode: 1, hasCommand: true, hasOtherModifiers: false) == .save)
-        #expect(PreviewThumbnailAction.edit.keyHint == "⌘E")
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "e", keyCode: 14, hasCommand: true, hasOtherModifiers: false) == .edit)
-        #expect(PreviewThumbnailAction.discard.keyHint == "esc")
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: nil, keyCode: 53, hasCommand: false, hasOtherModifiers: false) == .discard)
-    }
-
-    @Test("Plain letters, other chords and modified Return do nothing")
-    func testUnhandledKeys() {
-        // Plain C and S are not shortcuts on the thumbnail.
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "c", keyCode: 8, hasCommand: false, hasOtherModifiers: false) == nil)
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "s", keyCode: 1, hasCommand: false, hasOtherModifiers: false) == nil)
-        // Shift+Cmd+S and Option+Return belong to someone else.
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "s", keyCode: 1, hasCommand: true, hasOtherModifiers: true) == nil)
-        #expect(PreviewThumbnailKeyCommand.resolve(
-            characters: "\r", keyCode: PreviewThumbnailKeyCommand.returnKeyCode, hasCommand: false, hasOtherModifiers: true
-        ) == nil)
-        // Cmd+Return and Cmd+Escape are not thumbnail shortcuts.
-        #expect(PreviewThumbnailKeyCommand.resolve(
-            characters: "\r", keyCode: PreviewThumbnailKeyCommand.returnKeyCode, hasCommand: true, hasOtherModifiers: false
-        ) == nil)
-        #expect(PreviewThumbnailKeyCommand.resolve(characters: "v", keyCode: 9, hasCommand: true, hasOtherModifiers: false) == nil)
+        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(96 + 5 * 44 + 6 * 4))
+        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(340))
     }
 
     @Test("Buttons run left to right as Copy, Save, Edit, Float, Recapture, Close")

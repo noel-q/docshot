@@ -145,6 +145,8 @@ public final class RecordingCoordinator: ObservableObject {
     private func send(_ event: RecordingEvent) {
         let effects = reducer.apply(event)
         state = reducer.state
+        // Before Escape is asked for below: a preview card may be holding it.
+        PreviewThumbnailController.shared.updateKeys()
         updateR2Surfaces()
         for effect in effects {
             perform(effect)

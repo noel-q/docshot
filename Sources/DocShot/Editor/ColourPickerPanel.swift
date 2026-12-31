@@ -11,7 +11,8 @@ struct ColourPickerPanel: View {
     /// The group names one drag, so all of it undoes in one step.
     let change: (CodableColor?, _ group: String?) -> Void
     let changeOpacity: (Double, _ group: String) -> Void
-    let pickFromScreen: () -> Void
+    /// Nil hides the eyedropper.
+    let pickFromScreen: (() -> Void)?
 
     @State private var shade: HueShade
     @State private var hex: String
@@ -23,8 +24,8 @@ struct ColourPickerPanel: View {
     init(
         colour: CodableColor?, allowsNone: Bool, opacity: Double?,
         change: @escaping (CodableColor?, _ group: String?) -> Void,
-        changeOpacity: @escaping (Double, _ group: String) -> Void,
-        pickFromScreen: @escaping () -> Void
+        changeOpacity: @escaping (Double, _ group: String) -> Void = { _, _ in },
+        pickFromScreen: (() -> Void)? = nil
     ) {
         self.colour = colour
         self.allowsNone = allowsNone
@@ -52,7 +53,9 @@ struct ColourPickerPanel: View {
                     }
                     .accessibilityLabel("Hex code")
                 Spacer(minLength: 0)
-                EditorIconButton("eyedropper", help: "Pick from the screen", action: pickFromScreen)
+                if let pickFromScreen {
+                    EditorIconButton("eyedropper", help: "Pick from the screen", action: pickFromScreen)
+                }
             }
             swatches
             if let opacity {
@@ -158,6 +161,7 @@ struct ColourPickerPanel: View {
 
 /// One round colour to pick; an empty one with a slash means none.
 struct ColourSwatch: View {
+    @ObservedObject var themeController = ThemeController.shared
     let colour: CodableColor?
     let isSelected: Bool
     let name: String
@@ -167,7 +171,7 @@ struct ColourSwatch: View {
         Button(action: action) {
             ColourDot(colour: colour)
                 .padding(Quiet.Space.s1)
-                .overlay(Circle().strokeBorder(isSelected ? Quiet.ink : Color.clear, lineWidth: 2))
+                .overlay(Circle().strokeBorder(isSelected ? Quiet.accentEdge : Color.clear, lineWidth: 2))
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)

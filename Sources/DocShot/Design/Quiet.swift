@@ -19,7 +19,6 @@ enum Quiet {
     static let inkMuted = color(QuietTokens.inkMuted)
     /// Only on `canvas` and `surface`: under 4.5:1 on the selection and raised surfaces.
     static let inkFaint = color(QuietTokens.inkFaint)
-    static let onAccent = color(QuietTokens.onAccent)
     static let danger = color(QuietTokens.danger)
     static let controlRing = color(QuietTokens.controlRing)
     static let controlEdge = color(QuietTokens.controlEdge)
@@ -29,18 +28,21 @@ enum Quiet {
     static let rose = color(QuietTokens.rose)
     static let lavender = color(QuietTokens.lavender)
 
-    /// The skin: follows the Settings colour theme (restyle plan, decision 1).
-    static var accent: Color {
-        Color(nsColor: NSColor(name: nil) { appearance in
-            let pair = ThemeController.active.theme.quietAccent
-            return NSColor(quietRGBA: pair.value(isDark: isDark(appearance)))
-        })
-    }
+    /// The skin: follows the Settings colour theme (restyle plan, decision 1), or the custom
+    /// colour chosen in its place.
+    static var accent: Color { fromAccent { $0.accent(isDark: $1) } }
+    /// Behind what is pointed at.
+    static var accentSoft: Color { fromAccent { $0.soft(isDark: $1) } }
+    /// Text and icons on `accent`.
+    static var onAccent: Color { fromAccent { $0.onAccent(isDark: $1) } }
+    /// The accent as text.
+    static var accentText: Color { fromAccent { $0.text(isDark: $1) } }
+    /// Round what is chosen.
+    static var accentEdge: Color { fromAccent { $0.edge(isDark: $1) } }
 
-    static var accentSoft: Color {
+    private static func fromAccent(_ part: @escaping @Sendable (AccentChoice, _ isDark: Bool) -> UInt32) -> Color {
         Color(nsColor: NSColor(name: nil) { appearance in
-            let pair = ThemeController.active.theme.quietAccentSoft
-            return NSColor(quietRGBA: pair.value(isDark: isDark(appearance)))
+            NSColor(quietRGBA: part(ThemeController.active.choice, isDark(appearance)))
         })
     }
 

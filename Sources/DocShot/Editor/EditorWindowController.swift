@@ -11,9 +11,21 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
     /// Storing this screenshot in Captures, when it came straight from a capture; its value is
     /// the entry's id, so the marks always go to that entry.
     private var recording: Task<UUID?, Never>?
+    /// The app that was in use when the editor opened, or the last one used since. It gets focus
+    /// back when the editor closes. Nil for an editor that was not opened from a capture.
+    private var focusReturnApp: NSRunningApplication?
     
     private override init() {
         super.init()
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(appCameForward), name: NSWorkspace.didActivateApplicationNotification, object: nil
+        )
+    }
+
+    @objc private func appCameForward() {
+        guard focusReturnApp != nil, let app = NSWorkspace.shared.frontmostApplication,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
+        focusReturnApp = app
     }
     
     /// Whether another screenshot may take the editor's place. Asks only when that would lose
@@ -31,16 +43,20 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         captureID: UUID? = nil,
         state: CaptureEditorState? = nil,
         history: MarkHistory? = nil,
-        recording: Task<UUID?, Never>? = nil
+        recording: Task<UUID?, Never>? = nil,
+        returningTo app: NSRunningApplication? = nil
     ) {
+        // One opened from another editor goes back to where that one would have.
+        let app = app ?? focusReturnApp
         // If an editor window is already open, close it cleanly first
         if currentWindow != nil {
-            closeEditor()
+            closeEditor(returnsFocus: false)
         }
         
         let vm = EditorViewModel(baseImage: baseImage, captureID: captureID, state: state, history: history, style: .remembered())
         self.viewModel = vm
         self.recording = recording
+        self.focusReturnApp = app
         
         let editorView = EditorView(viewModel: vm) { [weak self] in
             self?.closeEditor()
@@ -82,7 +98,7 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         CaptureCoordinator.shared.editorDidOpen()
     }
     
-    public func closeEditor() {
+    public func closeEditor(returnsFocus: Bool = true) {
         guard !isClosing, let window = currentWindow else { return }
         isClosing = true
         
@@ -112,8 +128,13 @@ public final class EditorWindowController: NSObject, NSWindowDelegate {
         self.viewModel = nil
         self.recording = nil
         self.isClosing = false
+        let app = focusReturnApp
+        focusReturnApp = nil
         
         CaptureCoordinator.shared.finishEditing()
+
+        // DocShot would otherwise stay in front with nothing to show.
+        if returnsFocus, NSApp.isActive, !NSApp.hasWorkWindow, let app, !app.isTerminated { app.activate() }
     }
     
     #if DEBUG

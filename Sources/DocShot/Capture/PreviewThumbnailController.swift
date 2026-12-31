@@ -27,11 +27,34 @@ struct CapturedScreenshot {
     let recording: Task<UUID?, Never>?
 }
 
-/// A borderless panel that never takes the keyboard: the app the user was in keeps it, and a
-/// card's own keys are taken one by one (see `PreviewThumbnailController.updateKeys`).
+/// A borderless panel that leaves the keyboard with the app the user was in; a card's own keys are
+/// taken one by one (see `PreviewThumbnailController.updateKeys`). Only when the settings ask for it
+/// is a card given the keyboard, and then without bringing DocShot forward, as the panel does not
+/// activate it.
 final class PreviewThumbnailPanel: NSPanel {
-    override var canBecomeKey: Bool { false }
+    /// True from when the card is given the keyboard until it loses it, so a later click on it
+    /// never takes the keyboard.
+    fileprivate var mayTakeKeyboard = false
+    fileprivate var keyboardChanged: () -> Void = {}
+
+    override var canBecomeKey: Bool { mayTakeKeyboard }
     override var canBecomeMain: Bool { false }
+
+    override func becomeKey() {
+        super.becomeKey()
+        keyboardChanged()
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        mayTakeKeyboard = false
+        keyboardChanged()
+    }
+}
+
+extension NSApplication {
+    /// DocShot has a window open that someone may be working in, such as the editor or Settings.
+    var hasWorkWindow: Bool { windows.contains { $0.isVisible && $0.canBecomeMain } }
 }
 
 /// A card's content. It takes the first click, as its window is never key, and says when the
@@ -70,10 +93,12 @@ final class PreviewCard: ObservableObject, Identifiable {
     @Published fileprivate(set) var isBusy = false {
         didSet { if isBusy != oldValue { PreviewThumbnailController.shared.updateKeys() } }
     }
-    /// Which of its keys work now; they are lit.
-    @Published fileprivate(set) var heldKeys = CardKeyWatch.Held.none
-    /// Where the screenshot has gone so far.
-    @Published fileprivate(set) var status = "Not copied"
+    /// The keyboard is on the cards and its keys act on this one.
+    @Published fileprivate(set) var isMarked = false
+    /// Only news that someone couldn't guess, such as a copy that failed. Usually empty.
+    @Published fileprivate(set) var status = ""
+    /// How often it has come back after being hidden, to forget what was pointed at before.
+    @Published fileprivate(set) var showings = 0
     /// The picture with its marks, small enough to show.
     @Published fileprivate(set) var preview: CGImage
 
@@ -81,6 +106,11 @@ final class PreviewCard: ObservableObject, Identifiable {
     fileprivate var isSafe = false
     fileprivate var isHovered = false
     fileprivate var timer: Task<Void, Never>?
+
+    fileprivate var panelSize: CGSize {
+        PreviewThumbnailLayout.panelSize(imageSize: imageSize, showsStatus: !status.isEmpty)
+    }
+    fileprivate var hasKeyboard: Bool { panel.isKeyWindow }
 
     init(_ capture: CapturedScreenshot) {
         let imageSize = PreviewThumbnailLayout.imageSize(
@@ -99,6 +129,8 @@ final class PreviewCard: ObservableObject, Identifiable {
         panel.level = .floating
         panel.isFloatingPanel = true
         panel.hidesOnDeactivate = false
+        // Tooltips are all that name the buttons, and DocShot is seldom the app in front.
+        panel.allowsToolTipsWhenApplicationIsInactive = true
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -127,6 +159,10 @@ public final class PreviewThumbnailController: NSObject {
     private var typingKeysEnd: Task<Void, Never>?
     /// The keys taken from every other app now.
     private var heldKeys: [Int: KeyChord] = [:]
+    /// Which kinds of key work for the card under the pointer.
+    private var held = CardKeyWatch.Held.none
+    /// Reads the keyboard while a card has it.
+    private var keyMonitor: Any?
     private var mapChanges: AnyCancellable?
 
     /// A card has a copy or save in flight. A new capture must not start under the save panel.
@@ -152,28 +188,36 @@ public final class PreviewThumbnailController: NSObject {
     func present(_ capture: CapturedScreenshot, how: CaptureFinish, copies: Bool) {
         let card = PreviewCard(capture)
         if how == .edit, edit(card) { return }
+        // Before it shows, so it opens at its full size.
+        if !copies, how == .shortcut || how == .edit { card.status = PreviewCardResult.notCopied }
 
         let host = PreviewCardHost(rootView: AnyView(PreviewThumbnailView(card: card) { [weak self, weak card] action in
             guard let card else { return }
-            self?.perform(action, on: card)
+            self?.perform(action, on: card, fromCard: true)
         }))
+        // The panel's size is worked out here, never by the view.
+        host.sizingOptions = []
         host.watch(
             entered: { [weak self, weak card] in if let card { self?.pointerEntered(card) } },
             moved: { [weak self, weak card] in if let card { self?.pointerMoved(card) } },
             left: { [weak self, weak card] in if let card { self?.pointerLeft(card) } }
         )
         card.panel.contentView = host
+        card.panel.keyboardChanged = { [weak self] in self?.keyboardMoved() }
         cards.append(card)
         rise(card)
         drawMarks(on: card)
         watchCaptures(for: card)
 
-        // The keyboard stays with the user's app, so Cmd+V pastes there at once.
+        // Unless the settings say otherwise, the keyboard stays with the user's app, so Cmd+V
+        // pastes there at once. If the editor was kept as it was, the question about that brought
+        // DocShot forward, and the app is on its way back.
+        if how == .edit { takeKeyboardOnceAway(card) } else { takeKeyboard(card) }
         switch how {
-        case .save: perform(.save, on: card)
-        case .float: perform(.float, on: card)
+        case .save: perform(.save, on: card, fromCard: false)
+        case .float: perform(.float, on: card, fromCard: false)
         case .copy, .shortcut, .edit:
-            if copies { perform(.copy, on: card) }
+            if copies { perform(.copy, on: card, fromCard: false) }
         }
     }
 
@@ -201,7 +245,7 @@ public final class PreviewThumbnailController: NSObject {
         let here = cards.filter { $0.capture.screen == screen }
         let visible = (screen ?? NSScreen.main)?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1200, height: 800)
         let frames = PreviewThumbnailLayout.stackedFrames(
-            sizes: here.map { PreviewThumbnailLayout.panelSize(imageSize: $0.imageSize) }, visibleFrame: visible
+            sizes: here.map { $0.panelSize }, visibleFrame: visible
         )
         return Dictionary(uniqueKeysWithValues: zip(here.map { ObjectIdentifier($0) }, frames))
     }
@@ -220,7 +264,7 @@ public final class PreviewThumbnailController: NSObject {
     }
 
     /// Leaves at once (plan point 5): a fading panel would keep the keyboard and take clicks
-    /// while it faded.
+    /// while it faded. If it had the keyboard, macOS gives it back to the app in front.
     func close(_ card: PreviewCard) {
         // Leaving starts the timer again, so it is stopped after.
         pointerLeft(card)
@@ -242,8 +286,10 @@ public final class PreviewThumbnailController: NSObject {
 
     func show(_ card: PreviewCard) {
         guard cards.contains(where: { $0 === card }) else { return }
+        card.showings += 1
         card.panel.orderFrontRegardless()
         restartTimer(card)
+        takeKeyboard(card)
     }
 
     /// The time starts again whenever something about the card changes.
@@ -267,10 +313,17 @@ public final class PreviewThumbnailController: NSObject {
         }
     }
 
-    /// `isSafe` says the screenshot has been copied, saved or floated, so the card may go.
-    private func say(_ status: String, on card: PreviewCard, isSafe: Bool) {
-        card.status = status
-        if isSafe { card.isSafe = true }
+    /// Closes the card once a choice made on it has worked. Otherwise it stays, and says what went
+    /// wrong if anything did.
+    private func end(_ action: PreviewThumbnailAction, _ outcome: PreviewCardResult.Outcome, on card: PreviewCard, fromCard: Bool) {
+        let result = PreviewCardResult(action, outcome, fromCard: fromCard)
+        if result.isSafe { card.isSafe = true }
+        // Saving has already given focus back to the app it was taken from.
+        if result.closes { return action == .save ? close(card) : finish(card) }
+        let size = card.panelSize
+        card.status = result.status
+        // The line of text changes its height, and the cards above it move.
+        if card.panelSize != size { arrange() }
         restartTimer(card)
     }
 
@@ -279,13 +332,15 @@ public final class PreviewThumbnailController: NSObject {
         guard let recording = card.capture.recording else { return }
         Task { [weak self, weak card] in
             guard await recording.value != nil, let self, let card else { return }
-            self.say(card.isSafe || card.isBusy ? card.status : "In Captures, not copied", on: card, isSafe: true)
+            card.isSafe = true
+            self.restartTimer(card)
         }
     }
 
     // MARK: - Actions
 
-    private func perform(_ action: PreviewThumbnailAction, on card: PreviewCard) {
+    /// - Parameter fromCard: chosen on the card, which then goes once it is copied or saved.
+    private func perform(_ action: PreviewThumbnailAction, on card: PreviewCard, fromCard: Bool) {
         guard !card.isBusy else { return }
 
         switch action {
@@ -298,16 +353,16 @@ public final class PreviewThumbnailController: NSObject {
             guard CaptureCoordinator.shared.recapture(card) else {
                 NSSound.beep()
                 // Also when the displays have changed since: the old picture no longer fits them.
-                say(card.capture.source == nil ? card.status : "Can’t recapture now", on: card, isSafe: false)
+                end(.recapture, .failed, on: card, fromCard: fromCard)
                 return
             }
             hide(card)
         case .copy:
-            copy(card)
+            copy(card, fromCard: fromCard)
         case .save:
-            save(card)
+            save(card, fromCard: fromCard)
         case .float:
-            float(card)
+            float(card, fromCard: fromCard)
         }
     }
 
@@ -316,13 +371,16 @@ public final class PreviewThumbnailController: NSObject {
     private func edit(_ card: PreviewCard) -> Bool {
         let state = CaptureCoordinator.shared.state
         guard state == .idle || state == .editing || state == .cancelled else { return false }
+        let app = appInUse(card), hadKeyboard = card.hasKeyboard
         guard EditorWindowController.shared.mayOpenAnother() else {
-            returnFocus(card)
+            returnFocus(to: app, thenTo: hadKeyboard ? card : nil)
             return false
         }
         let capture = card.capture
         close(card)
-        EditorWindowController.shared.presentEditor(with: capture.image, history: capture.history, recording: capture.recording)
+        EditorWindowController.shared.presentEditor(
+            with: capture.image, history: capture.history, recording: capture.recording, returningTo: app
+        )
         return true
     }
 
@@ -341,55 +399,62 @@ public final class PreviewThumbnailController: NSObject {
         }
     }
 
-    private func copy(_ card: PreviewCard) {
+    private func copy(_ card: PreviewCard, fromCard: Bool) {
         card.isBusy = true
-        card.status = "Copying…"
         Task {
             let data = await render(card)
             card.isBusy = false
             if let data, OutputService.shared.copyToClipboard(pngData: data) {
-                say("Copied to the clipboard", on: card, isSafe: true)
+                end(.copy, .done, on: card, fromCard: fromCard)
             } else {
-                say("Couldn’t copy", on: card, isSafe: false)
+                end(.copy, .failed, on: card, fromCard: fromCard)
                 showError("Failed to copy screenshot to the clipboard.", for: card)
             }
         }
     }
 
-    private func save(_ card: PreviewCard) {
+    private func save(_ card: PreviewCard, fromCard: Bool) {
         card.isBusy = true
         Task {
             guard let data = await render(card) else {
                 card.isBusy = false
+                end(.save, .failed, on: card, fromCard: fromCard)
                 showError("Failed to render the screenshot.", for: card)
                 return
             }
 
             // The save panel needs DocShot in front; focus goes back once it is done.
+            let app = appInUse(card), hadKeyboard = card.hasKeyboard
             NSApp.activate(ignoringOtherApps: true)
             let result = await OutputService.shared.saveWithPanel(pngData: data, parentWindow: nil)
             card.isBusy = false
-            returnFocus(card)
 
             switch result {
-            case .saved: say("Saved", on: card, isSafe: true)
-            case .cancelled: say(card.isSafe ? card.status : "Not saved", on: card, isSafe: false)
-            case .failed(let message): showError(message, for: card)
+            case .saved:
+                returnFocus(to: app, thenTo: hadKeyboard && !fromCard ? card : nil)
+                end(.save, .done, on: card, fromCard: fromCard)
+            case .cancelled:
+                returnFocus(to: app, thenTo: hadKeyboard ? card : nil)
+                end(.save, .cancelled, on: card, fromCard: fromCard)
+            case .failed(let message):
+                end(.save, .failed, on: card, fromCard: fromCard)
+                showError(message, for: card, returningTo: app, hadKeyboard: hadKeyboard)
             }
         }
     }
 
-    private func float(_ card: PreviewCard) {
+    private func float(_ card: PreviewCard, fromCard: Bool) {
         card.isBusy = true
         Task {
             let data = await render(card)
             card.isBusy = false
             guard let data, let image = FloatController.image(fromPNG: data) else {
+                end(.float, .failed, on: card, fromCard: fromCard)
                 showError("Failed to render the screenshot.", for: card)
                 return
             }
             FloatController.shared.float(image)
-            say("Floating", on: card, isSafe: true)
+            end(.float, .done, on: card, fromCard: fromCard)
         }
     }
 
@@ -398,11 +463,17 @@ public final class PreviewThumbnailController: NSObject {
     private func finish(_ card: PreviewCard) {
         let docShotWasActive = NSApp.isActive
         close(card)
-        if docShotWasActive, EditorWindowController.shared.currentWindow == nil { returnFocus(card) }
+        if docShotWasActive { returnFocus(to: appInUse(card)) }
     }
 
     /// Reports a failure and leaves the card up, so the capture is not lost.
-    private func showError(_ message: String, for card: PreviewCard) {
+    /// - Parameters:
+    ///   - app: where focus goes after, when DocShot is already in front. Nil asks which app is.
+    ///   - hadKeyboard: whether the card gets the keyboard back. Nil asks the card.
+    private func showError(
+        _ message: String, for card: PreviewCard, returningTo app: NSRunningApplication? = nil, hadKeyboard: Bool? = nil
+    ) {
+        let app = app ?? appInUse(card), hadKeyboard = hadKeyboard ?? card.hasKeyboard
         // Busy while the alert is modal, so a capture request beeps instead of opening an
         // overlay underneath it.
         card.isBusy = true
@@ -417,12 +488,83 @@ public final class PreviewThumbnailController: NSObject {
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
         alert.runModal()
-        returnFocus(card)
+        returnFocus(to: app, thenTo: hadKeyboard ? card : nil)
     }
 
-    private func returnFocus(_ card: PreviewCard) {
-        guard let app = card.capture.focusReturnApp, !app.isTerminated else { return }
-        app.activate()
+    // MARK: - Focus
+
+    /// The app focus should go back to. When DocShot itself is in front, that is the one that was
+    /// in front when the screenshot was taken, or none while someone may be working in DocShot.
+    private func appInUse(_ card: PreviewCard) -> NSRunningApplication? {
+        let front = NSWorkspace.shared.frontmostApplication
+        guard front?.processIdentifier == ProcessInfo.processInfo.processIdentifier else { return front }
+        return NSApp.hasWorkWindow ? nil : card.capture.focusReturnApp
+    }
+
+    /// Gives focus back after something brought DocShot forward.
+    /// - Parameter card: a card that had the keyboard, and gets it again.
+    private func returnFocus(to app: NSRunningApplication?, thenTo card: PreviewCard? = nil) {
+        let returns = app.map { !$0.isTerminated } ?? false
+        if returns { app?.activate() }
+        guard let card else { return }
+        if returns { takeKeyboardOnceAway(card) } else { takeKeyboard(card) }
+    }
+
+    /// Gives a card the keyboard once another app is in front, or after a second if none comes. Any
+    /// sooner and that app would take the keyboard as it comes forward.
+    private func takeKeyboardOnceAway(_ card: PreviewCard) {
+        Task { [weak self, weak card] in
+            var waits = 20
+            while waits > 0, NSApp.isActive {
+                waits -= 1
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard let self, let card else { return }
+            self.takeKeyboard(card)
+        }
+    }
+
+    // MARK: - The keyboard
+
+    /// Gives a card the keyboard, if the settings ask for that. The app in use stays in front, and
+    /// has the keyboard again when the card goes or the person clicks elsewhere.
+    private func takeKeyboard(_ card: PreviewCard) {
+        guard CaptureSettings.current.cardTakesKeyboard, !isCovered, NSApp.modalWindow == nil,
+              card.panel.isVisible, cards.contains(where: { $0 === card }) else { return }
+        card.panel.mayTakeKeyboard = true
+        card.panel.makeKey()
+    }
+
+    private var cardWithKeyboard: PreviewCard? { cards.first { $0.hasKeyboard } }
+
+    private func keyboardMoved() {
+        if cardWithKeyboard == nil {
+            if let monitor = keyMonitor { NSEvent.removeMonitor(monitor) }
+            keyMonitor = nil
+        } else if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let self else { return event }
+                return self.keyPressed(event)
+            }
+        }
+        updateKeys()
+    }
+
+    /// A key pressed while a card has the keyboard. It acts on the card under the pointer, if there
+    /// is one, as the pointer is the later choice.
+    private func keyPressed(_ event: NSEvent) -> NSEvent? {
+        guard let card = cardWithKeyboard, event.window === card.panel else { return event }
+        if isCovered { return nil }
+        if let chord = KeyLayout.chord(of: event), let command = KeySettings.shared.map.find(chord, in: .card),
+           let action = PreviewThumbnailAction(command) {
+            if !event.isARepeat { perform(action, on: hovered ?? card, fromCard: true) }
+            return nil
+        }
+        // DocShot's own menu would act on the rest, so Cmd+Q would quit DocShot and not the app
+        // in front.
+        guard event.modifierFlags.contains(.command) else { return event }
+        NSSound.beep()
+        return nil
     }
 
     // MARK: - Pointer and keys
@@ -454,27 +596,31 @@ public final class PreviewThumbnailController: NSObject {
         restartTimer(card)
     }
 
+    /// The capture screen, or choosing what to record, is using keys that a card has too.
+    private var isCovered: Bool {
+        switch RecordingCoordinator.shared.state {
+        // Choosing and starting a recording use Escape and Return.
+        case .permissionRequired, .selecting, .awaitingConfirmation, .starting: return true
+        default: break
+        }
+        let state = CaptureCoordinator.shared.state
+        return state == .selecting || state == .capturing
+    }
+
     /// Takes the keys that should work now and lets go of the rest. The app in use keeps the
     /// keyboard: only these keys are taken from it, and only while the pointer is on a card.
     func updateKeys() {
         // A card that was covered, or moved from under a still pointer, may not say it was left.
         if let card = hovered, !card.panel.frame.contains(NSEvent.mouseLocation) { return pointerLeft(card) }
         typingKeysEnd?.cancel()
-        let state = CaptureCoordinator.shared.state
-        let isCovered: Bool
-        switch RecordingCoordinator.shared.state {
-        // Choosing and starting a recording use Escape and Return.
-        case .permissionRequired, .selecting, .awaitingConfirmation, .starting: isCovered = true
-        default: isCovered = state == .selecting || state == .capturing
-        }
-        var held = CardKeyWatch.Held.none
-        if let hovered, !hovered.isBusy, !isCovered {
+        let withKeyboard = cardWithKeyboard
+        held = .none
+        // A card with the keyboard hears its keys itself.
+        if withKeyboard == nil, let hovered, !hovered.isBusy, !isCovered {
             held = watch.held(at: ProcessInfo.processInfo.systemUptime)
         }
-        for card in cards {
-            let now = card === hovered ? held : .none
-            if card.heldKeys != now { card.heldKeys = now }
-        }
+        let marked = withKeyboard == nil ? nil : hovered ?? withKeyboard
+        for card in cards where card.isMarked != (card === marked) { card.isMarked = card === marked }
 
         let keys = KeySettings.shared.map.cardKeys
         let wanted = keys.enumerated().filter { held.includes($0.element.chord) }.map(\.offset)
@@ -500,16 +646,16 @@ public final class PreviewThumbnailController: NSObject {
 
     private func pressed(_ number: Int) {
         let keys = KeySettings.shared.map.cardKeys
-        guard let card = hovered, keys.indices.contains(number), card.heldKeys.includes(keys[number].chord),
-              let action = PreviewThumbnailAction.allCases.first(where: { $0.command == keys[number].command }) else { return }
-        perform(action, on: card)
+        guard let card = hovered, keys.indices.contains(number), held.includes(keys[number].chord),
+              let action = PreviewThumbnailAction(keys[number].command) else { return }
+        perform(action, on: card, fromCard: true)
     }
 }
 
 /// A preview card in Quiet (pilot step 3, 24 November 2026): a floating `surface` panel with
-/// `radius-lg` corners and the system shadow; the capture itself, which shows an Edit pill under
-/// the pointer; a line that says where it has gone; one accent button, Copy, labelled with its
-/// key; and the rest as icons with their keys under them, lit while pressing them would work.
+/// `radius-lg` corners and the system shadow; the capture itself, which opens in the editor; a
+/// line of text only when something went wrong; and the actions as icons. What each does, with its
+/// shortcut, is in its tooltip and its spoken name. The accent marks what is pointed at.
 struct PreviewThumbnailView: View {
     /// Redraws this view when the colour theme changes (C0.7).
     @ObservedObject var themeController = ThemeController.shared
@@ -530,32 +676,33 @@ struct PreviewThumbnailView: View {
     private static let imageRadius = Quiet.Radius.lg - PreviewThumbnailLayout.padding
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Quiet.Radius.lg, style: .continuous)
         VStack(spacing: Layout.padding) {
             capture
-            Text(card.status)
-                .font(Quiet.Font.caption)
-                .foregroundStyle(Quiet.inkMuted)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .frame(height: Layout.statusHeight)
+            if !card.status.isEmpty {
+                Text(card.status)
+                    .font(Quiet.Font.caption)
+                    .foregroundStyle(Quiet.inkMuted)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(height: Layout.statusHeight)
+            }
             buttons
                 .disabled(card.isBusy)
+                // A card hidden under the pointer never hears that it left.
+                .id(card.showings)
         }
+        .onChange(of: card.showings) { hoveringImage = false }
         .padding(Layout.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(RoundedRectangle(cornerRadius: Quiet.Radius.lg, style: .continuous).fill(Quiet.surface))
-        .overlay(RoundedRectangle(cornerRadius: Quiet.Radius.lg, style: .continuous).strokeBorder(Quiet.line, lineWidth: 1))
-        .clipShape(RoundedRectangle(cornerRadius: Quiet.Radius.lg, style: .continuous))
-        // Its window is never key, but its buttons always work, so they never look switched off.
+        .background(shape.fill(Quiet.surface))
+        .overlay(shape.strokeBorder(card.isMarked ? Quiet.accentEdge : Quiet.line, lineWidth: card.isMarked ? 2 : 1))
+        .clipShape(shape)
+        // Its window is seldom key, but its buttons always work, so they never look switched off.
         .environment(\.controlActiveState, .key)
     }
 
     private var keys: Keymap { keySettings.map }
-
-    /// Whether pressing the action's shortcut would work now.
-    private func isLit(_ action: PreviewThumbnailAction) -> Bool {
-        keys[action.command].map { card.heldKeys.includes($0) } ?? false
-    }
 
     private var capture: some View {
         Image(decorative: card.preview, scale: 1)
@@ -566,13 +713,12 @@ struct PreviewThumbnailView: View {
             .clipShape(RoundedRectangle(cornerRadius: Self.imageRadius, style: .continuous))
             .overlay {
                 if hoveringImage {
-                    Label("Edit", systemImage: "pencil")
-                        .font(Quiet.Font.ui)
-                        .foregroundStyle(Quiet.ink)
-                        .padding(.horizontal, Quiet.Space.s3)
-                        .padding(.vertical, Quiet.Space.s1)
-                        .background(Capsule().fill(Quiet.surface))
-                        .overlay(Capsule().strokeBorder(Quiet.line, lineWidth: 1))
+                    Image(systemName: PreviewThumbnailAction.edit.symbolName)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Quiet.onAccent)
+                        .frame(width: Layout.buttonSize, height: Layout.buttonSize)
+                        .background(Circle().fill(Quiet.accent))
+                        .overlay(Circle().strokeBorder(Quiet.accentEdge, lineWidth: 1))
                         .shadow(color: Quiet.controlDrop, radius: 1, y: 1) // shadow-control
                         .transition(.opacity)
                         .accessibilityHidden(true)
@@ -592,70 +738,49 @@ struct PreviewThumbnailView: View {
 
     private var buttons: some View {
         HStack(spacing: Layout.buttonSpacing) {
-            Button {
-                onAction(.copy)
-            } label: {
-                HStack(spacing: Quiet.Space.s2) {
-                    AccentButtonLabel("Copy")
-                    if keys[.cardCopy] != nil {
-                        AccentButtonLabel(keys.label(.cardCopy)).opacity(isLit(.copy) ? 1 : 0.6)
-                    }
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity)
+            ForEach(PreviewThumbnailAction.displayOrder.filter { $0 != .discard }, id: \.self) { action in
+                ThumbnailIconButton(action: action, keys: keys, size: Layout.buttonSize) { onAction(action) }
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .tint(Quiet.accent)
-            .frame(width: Layout.copyButtonWidth)
-            .help(PreviewThumbnailAction.copy.help(keys))
-            .accessibilityLabel("Copy")
-
-            Spacer(minLength: 0)
-
-            ForEach(PreviewThumbnailAction.displayOrder.filter { $0 != .copy }, id: \.self) { action in
-                ThumbnailIconButton(action: action, keys: keys, isLit: isLit(action)) { onAction(action) }
-            }
+            // Not a Spacer, which would add a gap of its own.
+            ThumbnailIconButton(action: .discard, keys: keys, size: Layout.closeButtonSize) { onAction(.discard) }
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .frame(height: Layout.buttonRowHeight)
+        .frame(height: Layout.buttonSize)
     }
 }
 
-/// Every action but Copy: the icon with its key under it, a neutral hover fill.
+/// An action as an icon in a box that fills with the accent when it is pointed at.
 private struct ThumbnailIconButton: View {
+    @ObservedObject var themeController = ThemeController.shared
     let action: PreviewThumbnailAction
     let keys: Keymap
-    let isLit: Bool
+    let size: CGFloat
     let perform: () -> Void
 
     @State private var hovering = false
+    @Environment(\.isEnabled) private var isEnabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// Close is smaller and has no outline, so it does not compete with the rest.
+    private var isOutlined: Bool { action != .discard }
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
+        let isLit = hovering && isEnabled
         Button(action: perform) {
-            VStack(spacing: Quiet.Space.s1) {
-                Image(systemName: action.symbolName)
-                    .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Quiet.ink)
-                Text(keys.label(action.command))
-                    .font(Quiet.Font.caption)
-                    .foregroundStyle(isLit ? Quiet.ink : Quiet.inkFaint)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-            }
-            .frame(width: PreviewThumbnailLayout.buttonWidth, height: PreviewThumbnailLayout.buttonRowHeight)
-            .background(
-                RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
-                    .fill(hovering ? Quiet.hover : Color.clear)
-            )
-            .contentShape(Rectangle())
+            Image(systemName: action.symbolName)
+                .font(.system(size: isOutlined ? 15 : 12, weight: .medium))
+                .foregroundStyle(isLit ? Quiet.onAccent : Quiet.ink)
+                .frame(width: size, height: size)
+                .background(shape.fill(isLit ? Quiet.accent : Color.clear))
+                .overlay(shape.strokeBorder(isLit ? Quiet.accentEdge : isOutlined ? Quiet.line : Color.clear, lineWidth: 1))
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { inside in
             withAnimation(reduceMotion ? nil : Quiet.Motion.instant) { hovering = inside }
         }
         .help(action.help(keys))
-        .accessibilityLabel(action.title)
+        .accessibilityLabel(action.help(keys))
     }
 }

@@ -53,8 +53,7 @@ public struct EditorView: View {
 
     // MARK: Toolbar
 
-    /// Tools, then undo, redo and delete. Selection is neutral: `selection`
-    /// behind, `ink` in front; the accent stays for Copy.
+    /// Tools, then undo, redo and delete. The accent marks the tool in use.
     private var toolbar: some View {
         HStack(spacing: Quiet.Space.s3) {
             MarkToolButtons(
@@ -389,12 +388,15 @@ public struct EditorView: View {
     }
 }
 
-/// An icon button in an editor bar: `ink-muted`, `ink-faint` when it cannot act.
+/// An icon button in an editor bar: `ink-muted`, `ink-faint` when it cannot act, and a tint of
+/// the accent behind it when pointed at.
 struct EditorIconButton: View {
+    @ObservedObject var themeController = ThemeController.shared
     let symbol: String
     let help: String
     let disabled: Bool
     let action: () -> Void
+    @State private var hovering = false
 
     init(_ symbol: String, help: String, disabled: Bool = false, action: @escaping () -> Void) {
         self.symbol = symbol
@@ -407,11 +409,16 @@ struct EditorIconButton: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(Quiet.Font.ui)
-                .foregroundStyle(disabled ? Quiet.inkFaint : Quiet.inkMuted)
+                .foregroundStyle(disabled ? Quiet.inkFaint : hovering ? Quiet.ink : Quiet.inkMuted)
                 .frame(width: Quiet.Space.s8, height: Quiet.Space.s8)
+                .background(
+                    RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
+                        .fill(hovering && !disabled ? Quiet.accentSoft : Color.clear)
+                )
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .disabled(disabled)
         .help(help)
         .accessibilityLabel(help)
@@ -419,9 +426,10 @@ struct EditorIconButton: View {
 }
 
 /// The video editor's annotation tools, colours and line widths; the image editor's are in
-/// MarkToolbar, and use the same colours. Selection is neutral: `selection` behind, `ink` in front, an `ink` ring round the colour.
+/// MarkToolbar, and use the same colours. The accent marks what is chosen, as it does there.
 /// The annotation colours are the picture's colours, not the interface's.
 struct AnnotationStyleBar: View {
+    @ObservedObject var themeController = ThemeController.shared
     @Binding var activeTool: AnnotationTool
     @Binding var color: CodableColor
     @Binding var width: CGFloat
@@ -437,23 +445,11 @@ struct AnnotationStyleBar: View {
                 ForEach(AnnotationTool.videoTools) { tool in
                     let isActive = activeTool == tool
                     let name = showsToolKeys ? tool.tooltip : tool.rawValue
-                    Button {
-                        activeTool = tool
-                    } label: {
+                    ChoiceButton(isSelected: isActive, help: name, action: { activeTool = tool }) {
                         Image(systemName: tool.systemImage)
                             .font(Quiet.Font.ui)
-                            .foregroundStyle(isActive ? Quiet.ink : Quiet.inkMuted)
                             .frame(width: Quiet.Space.s8, height: Quiet.Space.s8)
-                            .background(
-                                RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
-                                    .fill(isActive ? Quiet.selection : Color.clear)
-                            )
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .help(name)
-                    .accessibilityLabel(name)
-                    .accessibilityAddTraits(isActive ? .isSelected : [])
                 }
             }
 
@@ -471,7 +467,7 @@ struct AnnotationStyleBar: View {
                             .frame(width: Quiet.Space.s4, height: Quiet.Space.s4)
                             .overlay(Circle().strokeBorder(Quiet.line, lineWidth: 1))
                             .padding(Quiet.Space.s1)
-                            .overlay(Circle().strokeBorder(isSelected ? Quiet.ink : Color.clear, lineWidth: 2))
+                            .overlay(Circle().strokeBorder(isSelected ? Quiet.accentEdge : Color.clear, lineWidth: 2))
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
@@ -486,23 +482,12 @@ struct AnnotationStyleBar: View {
             HStack(spacing: Quiet.Space.s1) {
                 ForEach(Self.widths, id: \.self) { lineWidth in
                     let isSelected = width == lineWidth
-                    Button {
-                        width = lineWidth
-                    } label: {
+                    ChoiceButton(isSelected: isSelected, help: "Line width \(Int(lineWidth))", action: { width = lineWidth }) {
                         Circle()
-                            .fill(Quiet.ink)
+                            .fill(isSelected ? Quiet.onAccent : Quiet.ink)
                             .frame(width: lineWidth * 1.5 + 4, height: lineWidth * 1.5 + 4)
                             .frame(width: Quiet.Space.s6, height: Quiet.Space.s6)
-                            .background(
-                                RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
-                                    .fill(isSelected ? Quiet.selection : Color.clear)
-                            )
-                            .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .help("Line width \(Int(lineWidth))")
-                    .accessibilityLabel("Line width \(Int(lineWidth))")
-                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
         }

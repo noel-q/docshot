@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The tool buttons of the editor and the capture screen. Selection is neutral, as elsewhere in
-/// Quiet: `selection` behind, `ink` in front.
+/// The tool buttons of the editor and the capture screen. The accent marks the tool in use.
 struct MarkToolButtons: View {
     let tools: [AnnotationTool]
     let activeTool: AnnotationTool
@@ -22,24 +21,29 @@ struct MarkToolButtons: View {
     }
 }
 
-/// One of several choices, or a switch that stays on.
+/// One of several choices, or a switch that stays on: the accent behind it when chosen, and a
+/// tint of it when pointed at.
 struct ChoiceButton<Content: View>: View {
+    /// Redraws this button when the accent changes.
+    @ObservedObject var themeController = ThemeController.shared
     let isSelected: Bool
     let help: String
     let action: () -> Void
     @ViewBuilder let label: Content
 
+    @State private var hovering = false
+
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
         Button(action: action) {
             label
-                .foregroundStyle(isSelected ? Quiet.ink : Quiet.inkMuted)
-                .background(
-                    RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
-                        .fill(isSelected ? Quiet.selection : Color.clear)
-                )
+                .foregroundStyle(isSelected ? Quiet.onAccent : hovering ? Quiet.ink : Quiet.inkMuted)
+                .background(shape.fill(isSelected ? Quiet.accent : hovering ? Quiet.accentSoft : Color.clear))
+                .overlay(shape.strokeBorder(isSelected ? Quiet.accentEdge : Color.clear, lineWidth: 1))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .onHover { hovering = $0 }
         .help(help)
         .accessibilityLabel(help)
         .accessibilityAddTraits(isSelected ? .isSelected : [])

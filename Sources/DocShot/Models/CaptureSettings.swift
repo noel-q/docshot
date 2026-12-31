@@ -8,6 +8,7 @@ public struct CaptureSettings: Equatable, Sendable {
         public static let keepsRegion = "DocShotKeepRegionOpen"
         public static let cardSeconds = "DocShotCardSeconds"
         public static let cardStays = "DocShotCardStays"
+        public static let cardTakesKeyboard = "DocShotCardTakesKeyboard"
         static let style = "DocShotMarkStyle"
     }
 
@@ -23,6 +24,9 @@ public struct CaptureSettings: Equatable, Sendable {
     /// How long a preview card shows once the screenshot is safe somewhere.
     public var cardSeconds = defaultCardSeconds
     public var cardStays = false
+    /// A new card has the keyboard at once, so its shortcuts work without the pointer. Off unless
+    /// asked for, so typing or pasting straight after a capture goes to the app in use.
+    public var cardTakesKeyboard = false
 
     public init() {}
 
@@ -31,6 +35,7 @@ public struct CaptureSettings: Equatable, Sendable {
         copiesAutomatically = defaults.object(forKey: Key.copiesAutomatically) as? Bool ?? true
         keepsRegion = defaults.object(forKey: Key.keepsRegion) as? Bool ?? false
         cardStays = defaults.object(forKey: Key.cardStays) as? Bool ?? false
+        cardTakesKeyboard = defaults.object(forKey: Key.cardTakesKeyboard) as? Bool ?? false
         if let seconds = defaults.object(forKey: Key.cardSeconds) as? Int, Self.cardSecondsRange.contains(seconds) {
             cardSeconds = seconds
         }

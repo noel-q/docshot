@@ -27,6 +27,12 @@ public struct ThemeRGB: Equatable, Sendable {
     /// lose contrast on a tile that stays dark.
     public static let fixedDarkTileText = ThemeRGB(0x8A8F98)
 
+    public static let black = ThemeRGB(0x000000)
+    public static let white = ThemeRGB(0xFFFFFF)
+
+    /// Black or white, whichever reads better on this colour.
+    public var readableInk: ThemeRGB { contrast(with: .white) >= contrast(with: .black) ? .white : .black }
+
     /// WCAG contrast ratio between two colours, from 1 to 21.
     public func contrast(with other: ThemeRGB) -> Double {
         let a = relativeLuminance
@@ -134,7 +140,83 @@ public enum ColorTheme: String, CaseIterable, Sendable, Identifiable {
     }
 }
 
+/// Light or dark, for every DocShot window at once.
+public enum AppearanceChoice: String, CaseIterable, Sendable, Identifiable {
+    /// The same as macOS.
+    case system
+    case light
+    case dark
+
+    public var id: String { rawValue }
+
+    public var displayName: String {
+        switch self {
+        case .system: return "System"
+        case .light: return "Light"
+        case .dark: return "Dark"
+        }
+    }
+}
+
+/// The accent in use: a theme's, or any colour someone chose. A theme's accents are tuned for
+/// each appearance; a chosen colour is used as it is, so what goes on it or stands beside it is
+/// worked out here. Values are 0xRRGGBBAA, like Quiet's tokens.
+public struct AccentChoice: Equatable, Sendable {
+    public var theme: ColorTheme
+    /// In place of the theme's accent. Nil while a theme is chosen.
+    public var custom: ThemeRGB?
+
+    /// What the custom colour is until someone picks another.
+    public static let firstCustom = ThemeRGB(0x1AA7FF)
+
+    public init(theme: ColorTheme, custom: ThemeRGB? = nil) {
+        self.theme = theme
+        self.custom = custom
+    }
+
+    public func accent(isDark: Bool) -> UInt32 {
+        custom?.quietRGBA ?? theme.quietAccent.value(isDark: isDark)
+    }
+
+    /// The accent as a tint behind what is pointed at.
+    public func soft(isDark: Bool) -> UInt32 {
+        guard let custom else { return theme.quietAccentSoft.value(isDark: isDark) }
+        return custom.hex << 8 | (isDark ? 0x29 : 0x1F)
+    }
+
+    /// Text and icons on the accent.
+    public func onAccent(isDark: Bool) -> UInt32 {
+        custom?.readableInk.quietRGBA ?? QuietTokens.onAccent.value(isDark: isDark)
+    }
+
+    /// The accent as text on a window. Plain ink when a chosen colour would be hard to read.
+    public func text(isDark: Bool) -> UInt32 {
+        let canvas = ThemeRGB(quietRGBA: QuietTokens.canvas.value(isDark: isDark))
+        guard let custom, custom.contrast(with: canvas) < 4.5 else { return accent(isDark: isDark) }
+        return QuietTokens.ink.value(isDark: isDark)
+    }
+
+    /// The edge of whatever is chosen. Neutral when a chosen colour would vanish into the panel,
+    /// such as white in the light appearance.
+    public func edge(isDark: Bool) -> UInt32 {
+        let surface = ThemeRGB(quietRGBA: QuietTokens.surface.value(isDark: isDark))
+        guard let custom, custom.contrast(with: surface) < 1.5 else { return accent(isDark: isDark) }
+        return QuietTokens.controlEdge.value(isDark: isDark)
+    }
+}
+
 extension ThemeRGB {
+    /// This colour as an opaque Quiet value (0xRRGGBBAA).
+    public var quietRGBA: UInt32 { hex << 8 | 0xFF }
+
+    /// The nearest 8-bit colour to one from the colour picker.
+    public init(_ colour: CodableColor) {
+        func byte(_ part: Double) -> UInt32 { UInt32((min(max(part, 0), 1) * 255).rounded()) }
+        self.init(byte(colour.red) << 16 | byte(colour.green) << 8 | byte(colour.blue))
+    }
+
+    public var colour: CodableColor { CodableColor(red: red, green: green, blue: blue) }
+
     /// An opaque Quiet colour (0xRRGGBBAA).
     public init(quietRGBA value: UInt32) {
         self.init(value >> 8)
@@ -158,6 +240,11 @@ public struct ColorThemeStore: @unchecked Sendable {
     public static let key = "DocShotColorTheme"
     /// Set once the "in bloom" easter egg has unlocked Rose and Lavender.
     public static let hiddenThemesKey = "DocShotHiddenThemesUnlocked"
+    /// The colour someone chose, as #RRGGBB. Kept while a theme is in use, to come back to.
+    public static let customAccentKey = "DocShotCustomAccent"
+    /// The custom colour is in use, in place of the theme's accent.
+    public static let usesCustomAccentKey = "DocShotUsesCustomAccent"
+    public static let appearanceKey = "DocShotAppearance"
 
     private let defaults: UserDefaults
 
@@ -173,8 +260,35 @@ public struct ColorThemeStore: @unchecked Sendable {
         return ColorTheme(rawValue: raw) ?? .defaultTheme
     }
 
+    /// Choosing a theme puts the custom colour aside.
     public func save(_ theme: ColorTheme) {
         defaults.set(theme.rawValue, forKey: Self.key)
+        defaults.set(false, forKey: Self.usesCustomAccentKey)
+    }
+
+    /// The colour last chosen, whether or not it is in use. Nil for none, or for damage.
+    public func customAccent() -> ThemeRGB? {
+        defaults.string(forKey: Self.customAccentKey).flatMap { CodableColor(hex: $0) }.map { ThemeRGB($0) }
+    }
+
+    /// The accent to use now.
+    public func accentChoice() -> AccentChoice {
+        let usesCustom = defaults.bool(forKey: Self.usesCustomAccentKey)
+        return AccentChoice(theme: load(), custom: usesCustom ? customAccent() : nil)
+    }
+
+    public func save(customAccent: ThemeRGB) {
+        defaults.set(customAccent.colour.hexString, forKey: Self.customAccentKey)
+        defaults.set(true, forKey: Self.usesCustomAccentKey)
+    }
+
+    /// Light or dark. What macOS does when nothing is saved, or the value is unknown.
+    public func appearance() -> AppearanceChoice {
+        defaults.string(forKey: Self.appearanceKey).flatMap { AppearanceChoice(rawValue: $0) } ?? .system
+    }
+
+    public func save(_ appearance: AppearanceChoice) {
+        defaults.set(appearance.rawValue, forKey: Self.appearanceKey)
     }
 
     /// True once the hidden themes are unlocked, or when one of them is the saved theme.

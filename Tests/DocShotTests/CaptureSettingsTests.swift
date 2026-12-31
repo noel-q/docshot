@@ -36,6 +36,17 @@ struct CaptureSettingsTests {
         }
     }
 
+    @Test("A card gets the keyboard only when someone asked for that")
+    func cardKeyboard() {
+        withDefaults { defaults in
+            #expect(!CaptureSettings(defaults: defaults).cardTakesKeyboard)
+            defaults.set("yes", forKey: CaptureSettings.Key.cardTakesKeyboard)
+            #expect(!CaptureSettings(defaults: defaults).cardTakesKeyboard)
+            defaults.set(true, forKey: CaptureSettings.Key.cardTakesKeyboard)
+            #expect(CaptureSettings(defaults: defaults).cardTakesKeyboard)
+        }
+    }
+
     @Test("The last options used come back; nothing saved, or damage, gives the defaults")
     func rememberedStyle() {
         withDefaults { defaults in

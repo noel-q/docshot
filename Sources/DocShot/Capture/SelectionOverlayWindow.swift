@@ -21,6 +21,8 @@ public final class SelectionOverlayWindow: NSPanel {
         self.hasShadow = false
         self.ignoresMouseEvents = false
         self.acceptsMouseMovedEvents = true
+        // DocShot is not the app in front while someone chooses a tool.
+        self.allowsToolTipsWhenApplicationIsInactive = true
         self.collectionBehavior = staysOnItsSpace
             ? [.fullScreenAuxiliary, .stationary]
             : [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]

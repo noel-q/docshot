@@ -106,9 +106,9 @@ struct ColorThemeTests {
     @MainActor
     func testControllerSelect() {
         let (defaults, suite) = scratchDefaults()
-        let previous = ThemeController.active.theme
+        let previous = ThemeController.active.choice
         defer {
-            ThemeController.active.theme = previous
+            ThemeController.active.choice = previous
             defaults.removePersistentDomain(forName: suite)
         }
 
@@ -119,6 +119,111 @@ struct ColorThemeTests {
         #expect(controller.theme == .ember)
         #expect(ThemeController.active.theme == .ember)
         #expect(ColorThemeStore(defaults: defaults).load() == .ember)
+    }
+
+    // MARK: - A custom accent
+
+    @Test("A theme's accent is used as it is")
+    func testThemeAccent() {
+        for theme in ColorTheme.allCases {
+            let choice = AccentChoice(theme: theme)
+            for isDark in [true, false] {
+                #expect(choice.accent(isDark: isDark) == theme.quietAccent.value(isDark: isDark))
+                #expect(choice.soft(isDark: isDark) == theme.quietAccentSoft.value(isDark: isDark))
+                #expect(choice.onAccent(isDark: isDark) == QuietTokens.onAccent.value(isDark: isDark))
+                #expect(choice.text(isDark: isDark) == choice.accent(isDark: isDark))
+                #expect(choice.edge(isDark: isDark) == choice.accent(isDark: isDark))
+            }
+        }
+    }
+
+    @Test("What goes on a custom accent reads at 4.5:1, whatever the colour")
+    func testInkOnCustomAccent() {
+        for red in stride(from: UInt32(0), through: 255, by: 51) {
+            for green in stride(from: UInt32(0), through: 255, by: 51) {
+                for blue in stride(from: UInt32(0), through: 255, by: 51) {
+                    let accent = ThemeRGB(red << 16 | green << 8 | blue)
+                    #expect(accent.readableInk.contrast(with: accent) >= 4.5)
+                }
+            }
+        }
+        #expect(ThemeRGB(0xF2CC1A).readableInk == .black)
+        #expect(ThemeRGB(0x1A2FCC).readableInk == .white)
+    }
+
+    @Test("A custom accent is exact, but never vanishes as text or as an edge")
+    func testCustomAccentFallbacks() {
+        let white = AccentChoice(theme: .ember, custom: .white)
+        #expect(white.accent(isDark: false) == 0xFFFFFFFF)
+        #expect(white.onAccent(isDark: false) == 0x000000FF)
+        #expect(white.text(isDark: false) == QuietTokens.ink.light)
+        #expect(white.edge(isDark: false) == QuietTokens.controlEdge.light)
+        #expect(white.text(isDark: true) == 0xFFFFFFFF)
+        #expect(white.edge(isDark: true) == 0xFFFFFFFF)
+        #expect(AccentChoice(theme: .ember, custom: ThemeRGB(0x123456)).soft(isDark: true) == 0x12345629)
+    }
+
+    @Test("A colour from the picker keeps its hex code")
+    func testPickerColour() throws {
+        for hex in ["#000000", "#1AA7FF", "#FFFFFF"] {
+            let colour = try #require(CodableColor(hex: hex))
+            #expect(ThemeRGB(colour).colour.hexString == hex)
+        }
+    }
+
+    @Test("The custom colour is remembered while a theme is in use, and damage is ignored")
+    func testStoreCustomAccent() {
+        let (defaults, suite) = scratchDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ColorThemeStore(defaults: defaults)
+        #expect(store.accentChoice() == AccentChoice(theme: .ember))
+        store.save(.moss)
+        store.save(customAccent: ThemeRGB(0x1AA7FF))
+        #expect(store.accentChoice() == AccentChoice(theme: .moss, custom: ThemeRGB(0x1AA7FF)))
+        store.save(.slate)
+        #expect(store.accentChoice() == AccentChoice(theme: .slate))
+        #expect(store.customAccent() == ThemeRGB(0x1AA7FF))
+        defaults.set("teal-ish", forKey: ColorThemeStore.customAccentKey)
+        defaults.set(true, forKey: ColorThemeStore.usesCustomAccentKey)
+        #expect(store.accentChoice() == AccentChoice(theme: .slate))
+    }
+
+    @Test("Light or dark follows macOS until someone chooses", arguments: AppearanceChoice.allCases)
+    func testStoreAppearance(choice: AppearanceChoice) {
+        let (defaults, suite) = scratchDefaults()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = ColorThemeStore(defaults: defaults)
+        #expect(store.appearance() == .system)
+        store.save(choice)
+        #expect(store.appearance() == choice)
+        defaults.set("sepia", forKey: ColorThemeStore.appearanceKey)
+        #expect(store.appearance() == .system)
+    }
+
+    @Test("Choosing a custom colour, then the same theme again, puts the theme back")
+    @MainActor
+    func testControllerCustomAccent() {
+        let (defaults, suite) = scratchDefaults()
+        let previous = ThemeController.active.choice
+        defer {
+            ThemeController.active.choice = previous
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let controller = ThemeController(store: ColorThemeStore(defaults: defaults))
+        #expect(controller.isSelected(.ember))
+
+        controller.useCustomAccent()
+        #expect(controller.usesCustomAccent)
+        #expect(!controller.isSelected(.ember))
+        #expect(ThemeController.active.choice.custom == AccentChoice.firstCustom)
+
+        controller.useCustomAccent(ThemeRGB(0x336699))
+        #expect(ThemeController.active.choice.custom == ThemeRGB(0x336699))
+
+        controller.select(.ember)
+        #expect(controller.isSelected(.ember))
+        #expect(ThemeController.active.choice == AccentChoice(theme: .ember))
+        #expect(controller.customAccent == ThemeRGB(0x336699))
     }
 
     @Test("A saved Graphite choice loads as Tide")

@@ -328,7 +328,7 @@ struct SettingsPanelView: View {
         .ignoresSafeArea()
     }
 
-    /// Back to the compact view, then the four tabs as one neutral segmented strip.
+    /// Back to the compact view, then the four tabs, the open one in the accent.
     private var tabStrip: some View {
         HStack(spacing: Quiet.Space.s2) {
             Button(action: onCollapse) {
@@ -342,29 +342,61 @@ struct SettingsPanelView: View {
             .help("Fewer settings")
             .accessibilityLabel("Fewer settings")
             ForEach(Array(SettingsPanelModel.tabs.enumerated()), id: \.offset) { index, tab in
-                Button {
+                ChoiceButton(isSelected: model.tab == index, help: tab.label, action: {
                     model.tab = index
                     onExpand(index)
-                } label: {
+                }) {
                     Label(tab.label, systemImage: tab.symbol)
                         .font(Quiet.Font.ui)
-                        .foregroundStyle(model.tab == index ? Quiet.ink : Quiet.inkMuted)
                         .padding(.horizontal, Quiet.Space.s3)
                         .padding(.vertical, Quiet.Space.s1)
-                        .background(
-                            RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
-                                .fill(model.tab == index ? Quiet.selection : Color.clear)
-                        )
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(model.tab == index ? .isSelected : [])
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Quiet.Space.s4)
         .padding(.vertical, Quiet.Space.s3)
         .frame(width: SettingsPage<EmptyView>.width)
+    }
+}
+
+/// Light, dark, or the same as macOS, for every DocShot window at once.
+private struct AppearanceRow: View {
+    @ObservedObject var themeController = ThemeController.shared
+
+    var body: some View {
+        SettingsRow(title: "Light or dark") {
+            HStack(spacing: Quiet.Space.s1) {
+                ForEach(AppearanceChoice.allCases) { choice in
+                    ChoiceButton(
+                        isSelected: themeController.appearance == choice,
+                        help: choice == .system ? "The same as macOS" : "Always \(choice.displayName.lowercased())",
+                        action: { themeController.choose(choice) }
+                    ) {
+                        Text(choice.displayName)
+                            .font(Quiet.Font.ui)
+                            .fixedSize()
+                            .padding(.horizontal, Quiet.Space.s2)
+                            .frame(height: Quiet.Space.s6)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The colour picker for a custom accent, under the themes. In the panel itself, not a popover:
+/// Settings closes when another window takes the keyboard.
+private struct CustomAccentPicker: View {
+    @ObservedObject var themeController = ThemeController.shared
+
+    var body: some View {
+        ColourPickerPanel(
+            colour: themeController.customAccent.colour, allowsNone: false, opacity: nil,
+            change: { colour, _ in
+                if let colour { themeController.useCustomAccent(ThemeRGB(colour)) }
+            }
+        )
     }
 }
 
@@ -379,19 +411,35 @@ struct CompactSettingsView: View {
     /// Back to the tab last open.
     let onAllSettings: () -> Void
     let onClose: () -> Void
+    @State private var showsAccentPicker = false
 
     var body: some View {
         SettingsPage(width: SettingsPanelLayout.compactWidth) {
             SettingsGroup(title: "Appearance") {
-                HStack(spacing: Quiet.Space.s4) {
+                AppearanceRow()
+                SettingsDivider()
+                // Rows of five: the hidden Rose and Lavender, once unlocked, wrap.
+                LazyVGrid(
+                    columns: Array(repeating: GridItem(.fixed(52), spacing: Quiet.Space.s2, alignment: .top), count: 5),
+                    alignment: .leading, spacing: Quiet.Space.s2
+                ) {
                     ForEach(themeController.choices) { theme in
-                        CompactThemeButton(theme: theme, isSelected: themeController.theme == theme) {
+                        CompactThemeButton(theme: theme, custom: nil, isSelected: themeController.isSelected(theme)) {
+                            showsAccentPicker = false
                             themeController.select(theme)
                         }
+                    }
+                    CompactThemeButton(
+                        theme: themeController.theme, custom: themeController.customAccent,
+                        isSelected: themeController.usesCustomAccent
+                    ) {
+                        showsAccentPicker = !(themeController.usesCustomAccent && showsAccentPicker)
+                        themeController.useCustomAccent()
                     }
                 }
                 .padding(Quiet.Space.s4)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if showsAccentPicker { CustomAccentPicker() }
             }
             SettingsGroup(title: "Clipboard") {
                 SettingsToggleRow(
@@ -452,32 +500,38 @@ struct CompactSettingsView: View {
     }
 }
 
-/// A theme as a coloured dot with its name, for the compact panel.
+/// A theme, or the custom colour, as a coloured dot with its name, for the compact panel.
 private struct CompactThemeButton: View {
     let theme: ColorTheme
+    /// The custom accent, for the button that chooses it.
+    let custom: ThemeRGB?
     let isSelected: Bool
     let action: () -> Void
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        let accent = Color(nsColor: NSColor(themeRGB: theme.surfaces(isDark: colorScheme == .dark).accent))
+        let accent = Color(nsColor: NSColor(themeRGB: custom ?? theme.surfaces(isDark: colorScheme == .dark).accent))
+        let name = custom == nil ? theme.displayName : "Custom"
         Button(action: action) {
             VStack(spacing: Quiet.Space.s1) {
                 Circle()
                     .fill(accent)
                     .frame(width: 24, height: 24)
+                    .overlay(Circle().strokeBorder(Quiet.line, lineWidth: 1))
                     // The selected ring sits one space-1 outside the dot.
                     .padding(Quiet.Space.s1)
-                    .overlay(Circle().strokeBorder(isSelected ? Quiet.ink : Color.clear, lineWidth: 2))
-                Text(theme.displayName)
+                    .overlay(Circle().strokeBorder(isSelected ? Quiet.accentEdge : Color.clear, lineWidth: 2))
+                Text(name)
                     .font(Quiet.Font.caption.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(Quiet.ink)
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(theme.displayName): \(theme.summary)")
-        .accessibilityLabel(theme.displayName)
+        .help(custom == nil ? "\(name): \(theme.summary)" : "Any colour you like")
+        .accessibilityLabel(name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
@@ -509,6 +563,7 @@ final class SettingsHostingView: NSHostingView<AnyView> {
 
 struct GeneralSettingsView: View {
     @ObservedObject private var themeController = ThemeController.shared
+    @State private var showsAccentPicker = false
     @ObservedObject private var launchAtLoginService = LaunchAtLoginService.shared
     @ObservedObject private var updates = UpdateController.shared
     @State private var hasPermission: Bool = PermissionService.shared.hasScreenCaptureAccess()
@@ -517,21 +572,32 @@ struct GeneralSettingsView: View {
         SettingsPage {
             SettingsGroup(
                 title: "Appearance",
-                note: "Changes DocShot's own windows only. Captures, exports and annotation colours stay the same, and light or dark follows macOS."
+                note: "Changes DocShot's own windows only. Captures, exports and annotation colours stay the same. Custom uses any colour you pick as the accent."
             ) {
-                // Rows of four: the hidden Rose and Lavender, once unlocked, wrap to a second row.
+                AppearanceRow()
+                SettingsDivider()
+                // Rows of five: the hidden Rose and Lavender, once unlocked, wrap to a second row.
                 LazyVGrid(
-                    columns: Array(repeating: GridItem(.fixed(88), spacing: Quiet.Space.s3, alignment: .top), count: 4),
+                    columns: Array(repeating: GridItem(.fixed(88), spacing: Quiet.Space.s2, alignment: .top), count: 5),
                     alignment: .leading, spacing: Quiet.Space.s3
                 ) {
                     ForEach(themeController.choices) { theme in
-                        ThemeSwatchButton(theme: theme, isSelected: themeController.theme == theme) {
+                        ThemeSwatchButton(theme: theme, custom: nil, isSelected: themeController.isSelected(theme)) {
+                            showsAccentPicker = false
                             themeController.select(theme)
                         }
+                    }
+                    ThemeSwatchButton(
+                        theme: themeController.theme, custom: themeController.customAccent,
+                        isSelected: themeController.usesCustomAccent
+                    ) {
+                        showsAccentPicker = !(themeController.usesCustomAccent && showsAccentPicker)
+                        themeController.useCustomAccent()
                     }
                 }
                 .padding(Quiet.Space.s4)
                 .frame(maxWidth: .infinity, alignment: .leading)
+                if showsAccentPicker { CustomAccentPicker() }
             }
 
             SettingsGroup(title: "Startup") {
@@ -778,6 +844,7 @@ struct CaptureSettingsView: View {
     @AppStorage(CaptureSettings.Key.keepsRegion) private var keepsRegion = false
     @AppStorage(CaptureSettings.Key.cardStays) private var cardStays = false
     @AppStorage(CaptureSettings.Key.cardSeconds) private var cardSeconds = CaptureSettings.defaultCardSeconds
+    @AppStorage(CaptureSettings.Key.cardTakesKeyboard) private var cardTakesKeyboard = false
     @State private var includeCursor: Bool = UserDefaults.standard.bool(forKey: "DocShotIncludeCursor")
     @State private var playCaptureSound: Bool = CaptureSound.isEnabled()
     @State private var screenshotSound: String = CaptureSound.screenshotSound()
@@ -846,7 +913,7 @@ struct CaptureSettingsView: View {
     private var previewGroup: some View {
         SettingsGroup(
             title: "Preview cards",
-            note: "A card waits until its screenshot is copied, saved, floating or in Captures. While it is up, DocShot keeps the frozen screen in memory so you can choose the region again."
+            note: "Copying or saving from a card closes it. Otherwise a card waits until its screenshot is copied, saved, floating or in Captures. While it is up, DocShot keeps the frozen screen in memory so you can choose the region again."
         ) {
             SettingsToggleRow(title: "Stay until I close them", isOn: $cardStays)
             SettingsDivider()
@@ -859,6 +926,12 @@ struct CaptureSettingsView: View {
             }
             .disabled(cardStays)
             .opacity(cardStays ? 0.5 : 1)
+            SettingsDivider()
+            SettingsToggleRow(
+                title: "Give the card the keyboard after a screenshot",
+                detail: "Its shortcuts work at once, without pointing at it. The app you were in has the keyboard again when the card goes or you click elsewhere. Off by default, so you can paste straight away.",
+                isOn: $cardTakesKeyboard
+            )
         }
     }
 
@@ -966,7 +1039,7 @@ struct ShortcutsSettingsView: View {
             fixedGroup("Always on the capture screen", note: "These cannot be changed.", keys: Self.captureKeys)
             group(
                 "On a preview card",
-                note: "These work while the pointer is on a card. A key by itself, such as C, is also a key you type with, so it only works for \(Int(CardKeyWatch.typingKeySeconds)) seconds after you move the pointer over the card. The keys on the card are lit while they work.",
+                note: "These work while the pointer is on a card, or while the card has the keyboard. A key by itself, such as C, is also a key you type with, so with the pointer it only works for \(Int(CardKeyWatch.typingKeySeconds)) seconds after you move over the card.",
                 scope: .card
             )
             Button("Reset every shortcut…") { confirmsResetAll = true }
@@ -1063,10 +1136,12 @@ struct ShortcutsSettingsView: View {
     }
 }
 
-/// One theme in the Appearance section, drawn in the current light or dark mode so it shows
+/// One theme, or the custom colour, in the Appearance section, drawn in the current light or dark mode so it shows
 /// what picking it would look like.
 private struct ThemeSwatchButton: View {
     let theme: ColorTheme
+    /// The custom accent, for the button that chooses it.
+    let custom: ThemeRGB?
     let isSelected: Bool
     let action: () -> Void
 
@@ -1074,7 +1149,8 @@ private struct ThemeSwatchButton: View {
 
     var body: some View {
         let surfaces = theme.surfaces(isDark: colorScheme == .dark)
-        let accent = Color(nsColor: NSColor(themeRGB: surfaces.accent))
+        let accent = Color(nsColor: NSColor(themeRGB: custom ?? surfaces.accent))
+        let name = custom == nil ? theme.displayName : "Custom"
 
         Button(action: action) {
             VStack(spacing: 6) {
@@ -1087,25 +1163,26 @@ private struct ThemeSwatchButton: View {
                     Circle()
                         .fill(accent)
                         .frame(width: 12, height: 12)
+                        .overlay(Circle().strokeBorder(Quiet.line, lineWidth: 1))
                         .padding(11)
                 }
                 .frame(width: 88, height: 52)
                 .overlay(
                     RoundedRectangle(cornerRadius: Quiet.Radius.sm, style: .continuous)
                         .stroke(
-                            isSelected ? accent : color(surfaces.border, fallback: .separatorColor),
+                            isSelected ? Quiet.accentEdge : color(surfaces.border, fallback: .separatorColor),
                             lineWidth: isSelected ? 2 : 1
                         )
                 )
-                Text(theme.displayName)
+                Text(name)
                     .font(Quiet.Font.caption.weight(isSelected ? .semibold : .regular))
                     .foregroundStyle(Quiet.ink)
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .help("\(theme.displayName): \(theme.summary)")
-        .accessibilityLabel(theme.displayName)
+        .help(custom == nil ? "\(name): \(theme.summary)" : "Any colour you like")
+        .accessibilityLabel(name)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 

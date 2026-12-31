@@ -592,7 +592,6 @@ public final class CaptureCoordinator: ObservableObject {
         self.state = restingState
         let card = reopened
         reopened = nil
-        card?.show()
         
         let alert = NSAlert()
         alert.alertStyle = .critical
@@ -600,6 +599,8 @@ public final class CaptureCoordinator: ObservableObject {
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
         alert.runModal()
+        // After the alert, which would take the keyboard from it.
+        card?.show()
     }
     
     /// A finished screenshot goes to a preview card, or straight to the editor when it was asked

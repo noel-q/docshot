@@ -243,7 +243,7 @@ struct ClipboardHistoryView: View {
             Button("Resume") { controller.setPaused(false) }
                 .buttonStyle(.plain)
                 .font(Quiet.Font.caption.weight(.medium))
-                .foregroundStyle(Quiet.accent)
+                .foregroundStyle(Quiet.accentText)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Quiet.Space.s4)

@@ -23,9 +23,7 @@ public enum DesignTokens {
     public static let nsBorderStrong = NSColor(red: 0x5A / 255.0, green: 0x5F / 255.0, blue: 0x68 / 255.0, alpha: 1.0)
     
     /// Product accent for controls, primary buttons and status: the theme's Quiet accent.
-    public static var primaryAccent: Color {
-        themed { $0.accent }
-    }
+    public static var primaryAccent: Color { Quiet.accent }
     public static let nsPrimaryAccent = NSColor(red: 0x4F / 255.0, green: 0xB8 / 255.0, blue: 0x9F / 255.0, alpha: 1.0)
     
     /// Identity Accent Amber (#E3A84C) - Brand identity details and mark asset
@@ -41,7 +39,8 @@ public enum DesignTokens {
     // MARK: - Adaptive Surfaces for Light/Dark Appearance
     
     /// Text and icons on an accent fill: Quiet `on-accent` (dark ink in dark mode, white in
-    /// light), so labels on accent buttons read at 4.5:1 in every theme.
+    /// light), so labels on accent buttons read at 4.5:1 in every theme. Black or white on a
+    /// custom accent, whichever reads better.
     public static var onAccent: Color { Quiet.onAccent }
 
     /// A quiet neutral that still reads as a mark (3:1 on canvas): Quiet `control-edge`.
@@ -88,6 +87,8 @@ public enum DesignTokens {
 /// accent, so the label uses Quiet `on-accent` (4.5:1 in every theme); in an inactive window
 /// macOS greys the fill, so the label goes back to the system colour.
 struct AccentButtonLabel: View {
+    /// Redraws this label when the accent changes, as what reads on it may too.
+    @ObservedObject var themeController = ThemeController.shared
     let title: String
     @Environment(\.controlActiveState) private var activeState
     @Environment(\.isEnabled) private var isEnabled

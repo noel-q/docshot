@@ -139,6 +139,7 @@ private struct CaptureToolbar: View {
     @ObservedObject var model: CaptureScreenModel
     @AppStorage(CaptureSettings.Key.keepsRegion) private var keepsRegion = false
     @AppStorage(CaptureSettings.Key.copiesAutomatically) private var copiesAutomatically = true
+    @AppStorage(CaptureSettings.Key.cardTakesKeyboard) private var cardTakesKeyboard = false
     @State private var showsSettings = false
 
     var body: some View {
@@ -219,7 +220,7 @@ private struct CaptureToolbar: View {
             .help(help)
     }
 
-    /// The two settings that change what letting go does, within reach. A panel of its own, not a
+    /// The settings that change what letting go does, within reach. A panel of its own, not a
     /// menu: these windows are above the level menus open at.
     private var settings: some View {
         VStack(alignment: .leading, spacing: Quiet.Space.s2) {
@@ -231,6 +232,7 @@ private struct CaptureToolbar: View {
                     model.perform { $0.keepsRegion = isOn }
                 }
             ))
+            Toggle("Give the card the keyboard after a screenshot", isOn: $cardTakesKeyboard)
             Button(title("Take the picture again", .retake)) { model.retake() }
         }
         .toggleStyle(.checkbox)

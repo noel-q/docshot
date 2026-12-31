@@ -45,7 +45,7 @@ struct SettingsPage<Content: View>: View {
         .frame(maxHeight: maxHeight)
         .fixedSize(horizontal: false, vertical: true)
         .background(Quiet.canvas)
-        // No page-wide tint: only switches take the accent (one accent per view); buttons and
+        // No page-wide tint: switches and whatever is chosen take the accent; plain buttons and
         // the segmented control stay neutral.
     }
 }

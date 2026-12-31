@@ -185,6 +185,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppDelegate.debugInstance = self
 #endif
         registerForLaunchAtLogin()
+        MainActor.assumeIsolated { ThemeController.shared.applyAppearance() }
 
         // Register the global shortcuts from the table. `openWindow` is defined there but
         // stays unregistered until the window it opens exists.

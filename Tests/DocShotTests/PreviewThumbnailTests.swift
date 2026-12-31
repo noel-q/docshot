@@ -5,10 +5,58 @@ import CoreGraphics
 @Suite("Preview Thumbnail Tests")
 struct PreviewThumbnailTests {
 
-    @Test("The button row is exactly Copy, five icon buttons and six gaps: 340 points")
+    @Test("Five icon buttons, five gaps and Close fit under the widest picture")
     func testButtonRowWidth() {
-        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(96 + 5 * 44 + 6 * 4))
-        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(340))
+        #expect(PreviewThumbnailLayout.buttonRowWidth == CGFloat(5 * 36 + 5 * 6 + 28))
+        #expect(PreviewThumbnailLayout.buttonRowWidth <= PreviewThumbnailLayout.maxImageSize.width)
+    }
+
+    @Test("The line of text takes room only when there is something to say")
+    func testStatusRoom() {
+        let image = CGSize(width: 240, height: 150)
+        let quiet = PreviewThumbnailLayout.panelSize(imageSize: image)
+        #expect(quiet == CGSize(width: 264, height: 150 + 36 + 3 * 12))
+        let speaking = PreviewThumbnailLayout.panelSize(imageSize: image, showsStatus: true)
+        #expect(speaking == CGSize(width: 264, height: quiet.height + 16 + 12))
+    }
+
+    // MARK: - What a card does afterwards
+
+    @Test("Copying or saving from the card closes it; nothing else does")
+    func testCloses() {
+        for action in PreviewThumbnailAction.allCases {
+            for outcome in PreviewCardResult.Outcome.allCases {
+                let result = PreviewCardResult(action, outcome, fromCard: true)
+                #expect(result.closes == (outcome == .done && (action == .copy || action == .save)))
+                #expect(!PreviewCardResult(action, outcome, fromCard: false).closes)
+            }
+        }
+    }
+
+    @Test("A card says nothing when all went well, and says so when it did not", arguments: [true, false])
+    func testStatus(fromCard: Bool) {
+        for action in PreviewThumbnailAction.allCases {
+            let done = PreviewCardResult(action, .done, fromCard: fromCard)
+            #expect(done.status.isEmpty)
+            #expect(done.isSafe)
+        }
+        for action in [PreviewThumbnailAction.copy, .save, .float, .recapture] {
+            let failed = PreviewCardResult(action, .failed, fromCard: fromCard)
+            #expect(!failed.status.isEmpty)
+            #expect(!failed.isSafe)
+        }
+        let cancelled = PreviewCardResult(.save, .cancelled, fromCard: fromCard)
+        #expect(cancelled.status == "Not saved")
+        #expect(!cancelled.isSafe)
+    }
+
+    @Test("Each card shortcut does its own action, and its key is in the tooltip")
+    func testCommands() {
+        for action in PreviewThumbnailAction.allCases {
+            #expect(PreviewThumbnailAction(action.command) == action)
+            #expect(action.help(.defaults).contains(Keymap.defaults.label(action.command)))
+        }
+        #expect(PreviewThumbnailAction(.takeScreenshot) == nil)
     }
 
     @Test("Buttons run left to right as Copy, Save, Edit, Float, Recapture, Close")

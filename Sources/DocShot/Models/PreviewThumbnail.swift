@@ -1,8 +1,8 @@
 import CoreGraphics
 
-/// What can be done with a screenshot from its preview card (plan section 7, C0.6). Copy, Save
-/// and Float leave the card up for a while; Edit and Recapture open the capture again, with
-/// everything drawn on it.
+/// What can be done with a screenshot from its preview card (plan section 7, C0.6). Copy and Save
+/// close the card, Float leaves it up for a while, and Edit and Recapture open the capture again
+/// with everything drawn on it.
 public enum PreviewThumbnailAction: Equatable, Sendable, CaseIterable {
     case copy
     case save
@@ -45,7 +45,14 @@ public enum PreviewThumbnailAction: Equatable, Sendable, CaseIterable {
         }
     }
 
-    /// The tooltip: what the button does, with its shortcut if it has one.
+    /// The action a card shortcut does. Nil for any other shortcut.
+    public init?(_ command: KeyCommand) {
+        guard let action = Self.allCases.first(where: { $0.command == command }) else { return nil }
+        self = action
+    }
+
+    /// The tooltip and the spoken name, as the buttons are icons only: what the button does, with
+    /// its shortcut if it has one.
     public func help(_ keys: Keymap) -> String {
         let what: String
         switch self {
@@ -63,6 +70,43 @@ public enum PreviewThumbnailAction: Equatable, Sendable, CaseIterable {
     public static let displayOrder: [PreviewThumbnailAction] = [.copy, .save, .edit, .float, .recapture, .discard]
 }
 
+/// What a card does once an action on its screenshot has ended. It speaks only when something
+/// failed or was not done, and it goes once a choice made on it has done its job.
+public struct PreviewCardResult: Equatable, Sendable {
+    public enum Outcome: Equatable, Sendable, CaseIterable {
+        case done
+        case cancelled
+        case failed
+    }
+
+    /// What a card says while its screenshot is not on the clipboard, when copying is not
+    /// automatic.
+    public static let notCopied = "Not copied"
+
+    public let closes: Bool
+    /// Empty when there is nothing someone couldn't guess.
+    public let status: String
+    /// The screenshot is copied, saved or floating, so the card may go by itself.
+    public let isSafe: Bool
+
+    /// - Parameter fromCard: chosen on the card, by a click or its shortcut. An automatic copy, or
+    ///   Copy or Save on the capture screen, leaves the card up for its usual time.
+    public init(_ action: PreviewThumbnailAction, _ outcome: Outcome, fromCard: Bool) {
+        isSafe = outcome == .done
+        closes = outcome == .done && fromCard && (action == .copy || action == .save)
+        switch (outcome, action) {
+        case (.done, _): status = ""
+        case (.cancelled, .save): status = "Not saved"
+        case (.cancelled, _): status = ""
+        case (.failed, .copy): status = "Couldn’t copy"
+        case (.failed, .save): status = "Couldn’t save"
+        case (.failed, .float): status = "Couldn’t float"
+        case (.failed, .recapture): status = "Can’t recapture now"
+        case (.failed, .edit), (.failed, .discard): status = ""
+        }
+    }
+}
+
 /// Where the thumbnail panel sits and how big it is. Pure geometry so it can be tested
 /// without a screen.
 public enum PreviewThumbnailLayout {
@@ -70,14 +114,11 @@ public enum PreviewThumbnailLayout {
     public static let maxImageSize = CGSize(width: 240, height: 150)
     /// Quiet `space-3`.
     public static let padding: CGFloat = 12
-    /// Tall enough for an icon with its key under it.
-    public static let buttonRowHeight: CGFloat = 40
-    /// The accent Copy button, labelled with its key.
-    public static let copyButtonWidth: CGFloat = 96
-    /// Every other button: icon over key.
-    public static let buttonWidth: CGFloat = 44
-    public static let buttonSpacing: CGFloat = 4
-    /// The line under the picture that says where the screenshot has gone.
+    /// Every button but Close is a square with an icon.
+    public static let buttonSize: CGFloat = 36
+    public static let closeButtonSize: CGFloat = 28
+    public static let buttonSpacing: CGFloat = 6
+    /// The line under the picture that says what went wrong. Takes no room when it is empty.
     public static let statusHeight: CGFloat = 16
     /// Gap between two cards.
     public static let cardSpacing: CGFloat = 12
@@ -103,17 +144,16 @@ public enum PreviewThumbnailLayout {
         )
     }
 
-    /// The width the buttons need: Copy, a flexible gap, then the icon buttons, with
-    /// `buttonSpacing` between each of those children.
+    /// The least width the buttons need: the squares, then Close at the far end.
     public static var buttonRowWidth: CGFloat {
-        let others = CGFloat(PreviewThumbnailAction.displayOrder.count - 1)
-        return copyButtonWidth + others * buttonWidth + (others + 1) * buttonSpacing
+        let squares = CGFloat(PreviewThumbnailAction.displayOrder.count - 1)
+        return squares * (buttonSize + buttonSpacing) + closeButtonSize
     }
 
-    public static func panelSize(imageSize: CGSize) -> CGSize {
+    public static func panelSize(imageSize: CGSize, showsStatus: Bool = false) -> CGSize {
         CGSize(
             width: max(imageSize.width, buttonRowWidth) + padding * 2,
-            height: imageSize.height + statusHeight + buttonRowHeight + padding * 4
+            height: imageSize.height + buttonSize + padding * 3 + (showsStatus ? statusHeight + padding : 0)
         )
     }
 

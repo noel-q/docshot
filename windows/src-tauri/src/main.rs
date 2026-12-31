@@ -3,6 +3,7 @@
 mod clipboard;
 mod screen;
 mod shortcuts;
+mod startup;
 mod windows;
 
 use ::windows::Win32::UI::WindowsAndMessaging::{WINDOW_EX_STYLE, WS_EX_NOACTIVATE};
@@ -15,7 +16,7 @@ use std::time::Instant;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow, WindowEvent, Wry};
+use tauri::{AppHandle, Emitter, Manager, State, Theme, WebviewWindow, WindowEvent, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogKind};
 
 pub type Outcome<T = ()> = Result<T, String>;
@@ -83,9 +84,50 @@ pub fn take(app: &AppHandle, mode: &str) {
         };
         *shared.pixels.lock().unwrap() = pixels;
         *shared.corner.lock().unwrap() = Some(screen::work_area());
-        shared.previous.store(windows::foreground(), SeqCst);
+        remember_in_use(&app);
         log(&shared, "frozen");
         let _ = app.emit_to("overlay", "shortcut", shot);
+    });
+}
+
+/// Notes which app has the keyboard, so it can have it back. DocShot's own windows never count.
+fn remember_in_use(app: &AppHandle) {
+    let now = windows::foreground();
+    let own = ["overlay", "cards"].iter().any(|w| windows::named(app, w).is_ok_and(|w| windows::handle(&w).0 as isize == now));
+    if !own {
+        app.state::<Shared>().previous.store(now, SeqCst);
+    }
+}
+
+fn cards_have_keyboard(app: &AppHandle) -> bool {
+    windows::named(app, "cards").is_ok_and(|w| windows::handle(&w).0 as isize == windows::foreground())
+}
+
+/// Takes the keyboard back from the cards, if they have it.
+#[tauri::command]
+async fn give_back_keyboard(app: AppHandle, shared: State<'_, Shared>) -> Outcome {
+    if cards_have_keyboard(&app) {
+        windows::activate(shared.previous.load(SeqCst));
+    }
+    Ok(())
+}
+
+/// The cards have the keyboard until someone goes elsewhere or the last one has gone.
+#[tauri::command]
+async fn cards_focus(app: AppHandle) -> Outcome {
+    let cards = windows::named(&app, "cards")?;
+    windows::activate(windows::handle(&cards).0 as isize);
+    let _ = cards.as_ref().set_focus();
+    Ok(())
+}
+
+/// Matches the settings window's title bar to the theme.
+#[tauri::command]
+fn window_theme(window: WebviewWindow, theme: String) {
+    let _ = window.set_theme(match theme.as_str() {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
     });
 }
 
@@ -98,6 +140,7 @@ fn frame_pixels(shared: State<Shared>) -> Response {
 async fn reveal(app: AppHandle, shared: State<'_, Shared>) -> Outcome {
     let overlay = windows::named(&app, "overlay")?;
     let hwnd = windows::handle(&overlay);
+    remember_in_use(&app);
     shared.capturing.store(true, SeqCst);
     let _ = app.emit_to("cards", "capturing", true);
     windows::place(hwnd, screen::desktop());
@@ -109,10 +152,10 @@ async fn reveal(app: AppHandle, shared: State<'_, Shared>) -> Outcome {
 }
 
 #[tauri::command]
-async fn conceal(app: AppHandle, shared: State<'_, Shared>) -> Outcome {
+async fn conceal(app: AppHandle, shared: State<'_, Shared>, card_next: bool) -> Outcome {
     let hwnd = windows::handle(&windows::named(&app, "overlay")?);
     // Only while DocShot still has the keyboard: if someone has moved on, they stay where they went.
-    if windows::foreground() == hwnd.0 as isize {
+    if !card_next && windows::foreground() == hwnd.0 as isize {
         windows::activate(shared.previous.load(SeqCst));
     }
     windows::park(hwnd, screen::desktop());
@@ -168,6 +211,7 @@ async fn save(app: AppHandle, request: Request<'_>) -> Outcome<bool> {
     if let Ok(folder) = app.path().picture_dir() {
         dialog = dialog.set_directory(folder);
     }
+    remember_in_use(&app);
     let Some(file) = dialog.blocking_save_file() else { return Ok(false) };
     let path = file.into_path().map_err(|e| e.to_string())?;
     std::fs::write(path, png(rgba, width, height)?).map_err(|e| e.to_string())?;
@@ -193,6 +237,9 @@ fn card_gone(shared: State<Shared>, id: String) {
 async fn cards_fit(app: AppHandle, shared: State<'_, Shared>, width: i32, height: i32) -> Outcome {
     let hwnd = windows::handle(&windows::named(&app, "cards")?);
     if height <= 0 {
+        if cards_have_keyboard(&app) {
+            windows::activate(shared.previous.load(SeqCst));
+        }
         windows::hide(hwnd);
         return Ok(());
     }
@@ -347,6 +394,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             frame_pixels, reveal, conceal, copy, save, card_image, card_gone, cards_fit, pin, pin_drag, pin_zoom, pin_close,
+            give_back_keyboard, cards_focus, window_theme, startup::starts_with_windows, startup::start_with_windows,
             tray_shortcut, left_print_screen, open_settings,
             shortcuts::hold_keys, shortcuts::pause_keys, shortcuts::key_is_free, shortcuts::keys_taken
         ])
@@ -360,6 +408,7 @@ fn main() {
         .setup(|app| {
             let app = app.handle();
             shortcuts::start(app.clone());
+            startup::repair();
             tray(app)?;
             let overlay = windows::build(app, "overlay", "overlay.html", false, WINDOW_EX_STYLE(0))?;
             windows::park(windows::handle(&overlay), screen::desktop());

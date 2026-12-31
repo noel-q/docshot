@@ -82,7 +82,7 @@
   --dur-slow: 0.4s;
 }
 @media (prefers-color-scheme: light) {
-:root {
+:root:not([data-theme]) {
   --canvas: #faf9f7ff;
   --surface: #ffffffff;
   --surface-raised: #f2f1eeff;
@@ -146,4 +146,68 @@
   --control-ring: #1a19171f;
   --control-drop: #1a19171a;
 }
+}
+:root[data-theme="light"] {
+  --canvas: #faf9f7ff;
+  --surface: #ffffffff;
+  --surface-raised: #f2f1eeff;
+  --surface-pressed: #e8e6e2ff;
+  --control-surface: #ffffffff;
+  --hover: #1a191708;
+  --selection: #1a191714;
+  --rim: #1a1917ff;
+  --toggle-off: #8f8a83ff;
+  --kbd-on-accent: #00000029;
+  --surface-thumb: #ffffffff;
+  --knob: #ffffffff;
+  --line: #1a191714;
+  --line-strong: #1a191724;
+  --control-edge: #8f8a83ff;
+  --ink: #1a1917ff;
+  --ink-muted: #5f5b55ff;
+  --ink-faint: #6e6a64ff;
+  --scrim: #1a191766;
+  --ember: #bd4509ff;
+  --ember-hover: #a33b08ff;
+  --ember-soft: #bd45091f;
+  --tide: #0b7a66ff;
+  --tide-hover: #096958ff;
+  --tide-soft: #0b7a661f;
+  --sky: #1e62ccff;
+  --sky-hover: #1a54afff;
+  --sky-soft: #1e62cc1f;
+  --moss: #3a7a1cff;
+  --moss-hover: #326918ff;
+  --moss-soft: #3a7a1c1f;
+  --coral: #c03a27ff;
+  --coral-hover: #a53222ff;
+  --coral-soft: #c03a271f;
+  --plum: #8b3ba6ff;
+  --plum-hover: #78338fff;
+  --plum-soft: #8b3ba61f;
+  --rose: #b8255fff;
+  --rose-hover: #9e2052ff;
+  --rose-soft: #b8255f1f;
+  --lavender: #6346c8ff;
+  --lavender-hover: #553cacff;
+  --lavender-soft: #6346c81f;
+  --citron: #746400ff;
+  --citron-hover: #645600ff;
+  --citron-soft: #7464001f;
+  --mono: #1a1917ff;
+  --mono-hover: #434241ff;
+  --mono-soft: #1a19171f;
+  --on-accent: #ffffffff;
+  --on-mono: #ffffffff;
+  --success: #17794aff;
+  --success-soft: #17794a1a;
+  --warning: #8a6400ff;
+  --warning-soft: #8a64001a;
+  --danger: #c42d1fff;
+  --danger-soft: #c42d1f1a;
+  --danger-hover: #a8261aff;
+  --info: #1e62ccff;
+  --info-soft: #1e62cc1f;
+  --control-ring: #1a19171f;
+  --control-drop: #1a19171a;
 }

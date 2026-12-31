@@ -1,7 +1,7 @@
 import { button, element, slider } from './dom.ts'
 import { CARD_SECONDS, type Settings } from './settings.ts'
 
-type Flag = 'copyAutomatically' | 'keepRegion' | 'cardStays'
+type Flag = 'copyAutomatically' | 'keepRegion' | 'cardTakesKeyboard' | 'cardStays'
 
 /**
  * The settings, for the panel that opens from the toolbar and from a card. `changed` saves and applies them.
@@ -21,6 +21,7 @@ export function settingsPanel(settings: Settings, changed: () => void, openAll?:
   const panel = element('checks',
     check('Copy to the clipboard automatically', 'copyAutomatically'),
     check('Keep the region open after selecting it', 'keepRegion'),
+    check('Give the card the keyboard after a screenshot', 'cardTakesKeyboard'),
     check('Keep the card until I close it', 'cardStays'),
     seconds.element)
   if (openAll) panel.append(button('Every setting, with shortcuts', 'All settings and shortcuts…', openAll, 'choice more'))

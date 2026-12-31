@@ -6,7 +6,7 @@ import { CaptureSession, type Mods, type Setup } from '../src/core/session.ts'
 import { DEFAULT_STYLE, OPTIONS, type Style, applies, readStyle } from '../src/core/style.ts'
 import { type Command, ENTRIES, Keymap, chordOf, parseChord, shown, types } from '../src/core/keys.ts'
 import { readSettings } from '../src/settings.ts'
-import { hexToHsv, hsvToHex, parseHex } from '../src/core/colour.ts'
+import { hexToHsv, hsvToHex, mixed, parseHex } from '../src/core/colour.ts'
 
 const desktop = { x: 0, y: 0, width: 3840, height: 1080 }
 const left = { x: 0, y: 0, width: 1920, height: 1080 }, right = { ...left, x: 1920 }
@@ -475,5 +475,19 @@ describe('shortcuts', () => {
     assert.deepEqual([map.label('arrow'), map.label('line'), map.label('takeRegion')], ['A', 'L', 'PrtScn'])
     assert.equal((['blur', 'redact'] as const).filter(c => map.label(c) === 'Q').length, 1)
     assert.equal(chordOf('Q').key, 'q')
+  })
+})
+
+describe('appearance', () => {
+  test('the theme follows Windows and the accent is our own, unless changed', () => {
+    for (const text of [null, '{}', '{"theme":"blue","accent":"red"}', '{"theme":5,"accent":7}']) {
+      const s = readSettings(text)
+      assert.deepEqual([s.theme, s.accent, s.cardTakesKeyboard], ['system', null, false])
+    }
+    const s = readSettings('{"theme":"dark","accent":"#1aa7ff","cardTakesKeyboard":true}')
+    assert.deepEqual([s.theme, s.accent, s.cardTakesKeyboard], ['dark', '#1aa7ff', true])
+  })
+  test('colours mix part of the way', () => {
+    assert.equal(mixed('#000000', '#ffffff', 0.5), '#808080'); assert.equal(mixed('#123456', '#ffffff', 0), '#123456')
   })
 })

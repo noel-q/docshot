@@ -29,6 +29,12 @@ export function hsvToHex({ h, s, v }: Hsv): string {
   return rgbToHex(part(5), part(3), part(1))
 }
 
+/** A colour moved part of the way to another, from 0 to 1. */
+export function mixed(hex: string, other: string, part: number): string {
+  const a = hexToRgb(hex), b = hexToRgb(other)
+  return rgbToHex(...a.map((v, i) => v + (b[i]! - v) * part) as [number, number, number])
+}
+
 /** Black or white, whichever reads better on the colour. */
 export function readableOn(hex: string): string {
   const [r, g, b] = hexToRgb(hex)

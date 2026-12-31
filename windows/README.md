@@ -47,7 +47,8 @@ above.
 
 ### Settings and shortcuts
 
-Right-click the tray icon and choose **Settings**. Every shortcut can be changed, removed or put back: for taking a
+Right-click the tray icon and choose **Settings**. **Start with Windows** is there, off to begin with; it agrees with
+Task Manager's own list. Every shortcut can be changed, removed or put back: for taking a
 screenshot, on the capture screen and on the card.
 
 - A shortcut that something else in DocShot uses is moved only if you say so.
@@ -55,8 +56,15 @@ screenshot, on the capture screen and on the card.
   other app. Ones that would only be awkward, such as Ctrl+Q, are allowed after a warning.
 - If another app has a shortcut, settings says so.
 - The card can use a key by itself, such as C. The app in use still has the keyboard then, so DocShot takes such a key only
-  for four seconds after the pointer moves over the card. The keys on the card are lit while they work.
+  for four seconds after the pointer moves over the card.
+- **Give the card the keyboard after a screenshot** makes the card's shortcuts work at once, without pointing at it. The
+  keyboard goes back to the app in use when the card goes. It is off to begin with, so pasting straight away still works.
 - Esc and the arrow keys on the capture screen can't be changed, so there is always a way out.
+
+The theme can be light, dark or the same as Windows, and the accent any colour. Both apply everywhere at once.
+
+After a capture, a card shows icons for what to do with it; pointing at one says what it does and its shortcut. Copying or saving
+from the card closes it.
 
 ## Work on it
 
@@ -85,7 +93,7 @@ only writes it when its output goes to a file.
 
 - Not tried: monitors at different scaling, HDR, and protected video, which Windows shows as black.
 - The pointer isn't included in captures.
-- It can't start with Windows by itself, and doesn't look for updates.
+- It doesn't look for updates.
 - With Windows clipboard history on, a screenshot copied before it was redacted can stay under Win+V. Redact before finishing,
   or delete the old copy there.
 - No automated test covers how marks are drawn, including that blur and pixelate never show what a redaction under them hides.

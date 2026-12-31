@@ -1,6 +1,6 @@
 import type { Command } from './core/keys.ts'
 import { $, Popover } from './dom.ts'
-import { type CardAction, type HeldKeys, PreviewCard } from './preview-card.ts'
+import { type CardAction, PreviewCard } from './preview-card.ts'
 import { chordFrom } from './key-names.ts'
 import { settingsPanel } from './settings-panel.ts'
 import { saveSettings, sharedSettings } from './settings.ts'
@@ -10,7 +10,6 @@ export class CardStack {
   private readonly cards = new Map<string, PreviewCard>()
   private readonly popover = new Popover()
   private readonly settings = sharedSettings(() => { this.restart(); this.relabel() })
-  private held: HeldKeys = 'none'
   /** Opens the window with every setting, where there is one. */
   openAll: (() => void) | undefined
   private readonly act: (id: string, action: CardAction) => void
@@ -24,12 +23,11 @@ export class CardStack {
   add(id: string, image: HTMLElement): void {
     const card = new PreviewCard(image, this.settings, () => this.popover.open, (action, from) => this.press(id, action, from))
     this.cards.set(id, card)
-    card.relabel(this.held)
     $('cards').append(card.element)
     this.changed()
   }
 
-  say(id: string, text: string, safe: boolean): void { this.cards.get(id)?.say(text, safe) }
+  say(id: string, text: string, safe: boolean): void { this.cards.get(id)?.say(text, safe); this.changed() }
   hide(id: string): void { this.popover.close(); this.cards.get(id)?.hide(); this.changed() }
   show(id: string): void { this.cards.get(id)?.show(); this.changed() }
   remove(id: string): void {
@@ -62,10 +60,7 @@ export class CardStack {
       this.openAll && (() => { this.popover.close(); this.openAll?.() })))
   }
 
-  relabel(held = this.held): void {
-    this.held = held
-    for (const c of this.cards.values()) c.relabel(held)
-  }
+  relabel(): void { for (const c of this.cards.values()) c.relabel() }
 
   /** Gives every card its full time again. */
   restart(): void { for (const c of this.cards.values()) c.wait() }

@@ -1,13 +1,15 @@
 import { invoke } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { type Chord, type Command, ENTRIES, type KeyProblem, Keymap, type Scope, shown } from './core/keys.ts'
-import { ICONS, button, element, icon } from './dom.ts'
+import { colourPicker } from './colour-picker.ts'
+import { ICONS, Popover, button, element, icon } from './dom.ts'
 import { chordFrom, isHeldKey } from './key-names.ts'
 import { settingsPanel } from './settings-panel.ts'
-import { saveSettings, sharedSettings } from './settings.ts'
+import { THEMES, saveSettings, sharedSettings } from './settings.ts'
+import { applyTheme, onSystemTheme, usualAccent } from './theme.ts'
 
 /** The window with every setting and every shortcut. Changes are saved as they are made. */
-const settings = sharedSettings(() => void show())
+const settings = sharedSettings(() => { void show(); showLook() })
 let recording: Command | null = null
 /** A shortcut that was pressed but can't just be used, and why. */
 let pending: { command: Command; chord: Chord; problem: KeyProblem } | null = null
@@ -118,6 +120,53 @@ async function show(): Promise<void> {
   }
 }
 
+// Appearance
+
+const ACCENTS = [['Blue', '#1aa7ff'], ['Teal', '#1fb8a6'], ['Green', '#4caf50'], ['Yellow', '#f2cc1a'], ['Red', '#e63333'], ['Pink', '#ec5f9f'], ['Purple', '#9b6cf0']] as const
+const popover = new Popover(), look: (() => void)[] = []
+
+function showLook(): void {
+  applyTheme(settings)
+  void invoke('window_theme', { theme: settings.theme })
+  for (const update of look) update()
+}
+
+const themes = element('choices', ...THEMES.map(theme => {
+  const b = reachable(button(theme === 'system' ? 'The same as Windows' : `Always ${theme}`, theme[0]!.toUpperCase() + theme.slice(1), () => {
+    settings.theme = theme
+    saveSettings(settings)
+    showLook()
+  }, TEXT))
+  look.push(() => b.setAttribute('aria-pressed', String(settings.theme === theme)))
+  return b
+}))
+
+let saveSoon: ReturnType<typeof setTimeout> | undefined
+/** Shown here at once, and everywhere else when it stops changing: dragging would otherwise save dozens of times a second. */
+function useAccent(accent: string | null): void {
+  settings.accent = accent
+  showLook()
+  clearTimeout(saveSoon)
+  saveSoon = setTimeout(() => { saveSoon = undefined; saveSettings(settings) }, 300)
+}
+addEventListener('pagehide', () => { if (saveSoon !== undefined) saveSettings(settings) })
+
+const accents = element('choices', ...([['DocShot’s own', null], ...ACCENTS] as [string, string | null][]).map(([name, value]) => {
+  const b = reachable(button(name, '<i></i>', () => useAccent(value), 'colour'))
+  look.push(() => {
+    b.style.setProperty('--swatch', value ?? usualAccent(settings))
+    b.setAttribute('aria-pressed', String(settings.accent === value))
+  })
+  return b
+}))
+const any = reachable(button('Any colour', `<i></i>${icon(ICONS.chevron)}`, by => popover.toggle(by, () => colourPicker({
+  value: settings.accent ?? usualAccent(settings), allowNone: false, change: value => useAccent(value),
+})), 'colour chip'))
+look.push(() => any.style.setProperty('--swatch', settings.accent ?? usualAccent(settings)))
+accents.append(any)
+addEventListener('scroll', () => popover.close(), true)
+onSystemTheme(showLook)
+
 const all = reachable(button('Every shortcut back to the usual one', 'Reset every shortcut', () => {
   if (!confirm('Put every shortcut back to the usual one?')) return
   pending = null
@@ -125,13 +174,23 @@ const all = reachable(button('Every shortcut back to the usual one', 'Reset ever
 }, TEXT))
 
 const general = settingsPanel(settings, () => saveSettings(settings))
+const startRow = document.createElement('label'), startBox = document.createElement('input')
+startRow.className = 'check'; startBox.type = 'checkbox'; startRow.append(startBox, 'Start with Windows')
+// It may have been changed in Task Manager meanwhile.
+const showStart = async (): Promise<void> => { startBox.checked = await invoke<boolean>('starts_with_windows') }
+startBox.addEventListener('change', () => void invoke<boolean>('start_with_windows', { on: startBox.checked })
+  .then(on => { startBox.checked = on }, e => { alert(`Windows didn’t let DocShot change this: ${e}`); void showStart() }))
+addEventListener('focus', () => void showStart())
+void showStart()
+general.prepend(startRow)
 for (const input of general.querySelectorAll('input')) input.tabIndex = 0
 document.body.classList.add('settings')
 document.body.append(element('page',
   heading('General'), general,
+  heading('Appearance'), element('look', element('name', 'Theme'), themes), element('look', element('name', 'Accent colour'), accents),
   heading('Take a screenshot', 'These work in any app.'), ...group('anywhere'),
   heading('On the capture screen', 'Esc goes back a step and the arrow keys nudge, whatever you choose here.'), ...group('capture'),
-  heading('After a screenshot', 'These work while the pointer is on the card. You can use a key by itself, such as C. As other apps need those for typing, they only work for a few seconds after you move the pointer over the card. The keys on the card are lit while they work.'), ...group('card'),
+  heading('After a screenshot', 'These work while the pointer is on the card, or while the card has the keyboard. You can use a key by itself, such as C. As other apps need those for typing, with the pointer they only work for a few seconds after you move it over the card.'), ...group('card'),
   all))
 
 addEventListener('keydown', heard, true)
@@ -142,3 +201,4 @@ addEventListener('contextmenu', e => e.preventDefault())
 const refresh = async (): Promise<void> => { taken = await invoke<string[]>('keys_taken'); await show() }
 void listen('keys-taken', () => void refresh())
 void refresh()
+showLook()

@@ -22,6 +22,8 @@ export interface Cards {
   hide(id: string): void
   show(id: string): void
   remove(id: string): void
+  /** Gives the newest card the keyboard, until someone goes elsewhere or the last card has gone. */
+  focus(): void
   onAction(act: (id: string, action: CardAction) => void): void
 }
 
@@ -36,7 +38,10 @@ export interface Host {
   capture(): Promise<Frame>
   /** Puts the capture screen in front, once it has been drawn. */
   reveal(): Promise<void>
-  conceal(): Promise<void>
+  /** With `cardNext` the keyboard is about to go to a card, so it isn't given back to the app in use in between. */
+  conceal(cardNext: boolean): Promise<void>
+  /** Takes the keyboard back from a card that Windows gave it to. */
+  giveBackKeyboard(): Promise<void>
   copy(image: OffscreenCanvas): Promise<void>
   /** False when the person backs out of choosing a file. */
   save(image: OffscreenCanvas, name: string): Promise<boolean>

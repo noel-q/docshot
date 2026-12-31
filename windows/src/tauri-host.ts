@@ -12,6 +12,7 @@ export type CardMessage =
   | { do: 'add'; id: string; width: number; height: number }
   | { do: 'say'; id: string; text: string; safe: boolean }
   | { do: 'hide' | 'show' | 'remove'; id: string }
+  | { do: 'focus' }
 
 const CARD_WIDTH = 306, CARD_HEIGHT = 180
 
@@ -57,6 +58,7 @@ export function tauriHost(): Host {
       hide: id => void tell({ do: 'hide', id }),
       show: id => void tell({ do: 'show', id }),
       remove: id => { void tell({ do: 'remove', id }); void invoke('card_gone', { id }) },
+      focus: () => void tell({ do: 'focus' }),
       onAction: act => void listen<{ id: string; action: CardAction }>('card-action', e => act(e.payload.id, e.payload.action)),
     },
     onShortcut: press => void listen<Shot>('shortcut', e => { shot = e.payload; press(shot.mode) }),
@@ -70,7 +72,8 @@ export function tauriHost(): Host {
       return { picture, monitors, windows, pointer }
     },
     async reveal() { await drawn(); await invoke('reveal') },
-    conceal: () => invoke('conceal'),
+    conceal: cardNext => invoke('conceal', { cardNext }),
+    giveBackKeyboard: () => invoke('give_back_keyboard'),
     copy: image => send('copy', image),
     save: (image, name) => send('save', image, { name }),
     pin: (image, at) => send('pin', image, { x: at.x, y: at.y }),

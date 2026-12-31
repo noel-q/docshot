@@ -33,7 +33,7 @@ export class CaptureScreen {
   private readonly size = $('size')
   private readonly typing = $<HTMLTextAreaElement>('typing')
   private readonly toolbar: Toolbar
-  private readonly accent = getComputedStyle(document.documentElement).getPropertyValue('--ember').trim()
+  private accent = ''
 
   /** `ended` gets null when the capture was cancelled, and always gets whatever had been drawn. */
   constructor(settings: Settings, ended: (capture: Capture | null, marks: readonly Mark[]) => void) {
@@ -136,6 +136,7 @@ export class CaptureScreen {
   private draw(): void {
     const s = this.session, frame = this.frame
     if (!s || !frame) return
+    this.accent = getComputedStyle(document.documentElement).getPropertyValue('--ember').trim()
     // A text being changed is hidden while the text field stands in for it.
     const typingId = s.typingOver?.id
     if (this.drawnMarks !== s.marks || this.drawnTyping !== typingId) {

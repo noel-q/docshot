@@ -1,6 +1,10 @@
 import { Keymap } from './core/keys.ts'
 import { DEFAULT_STYLE, type Style, readStyle } from './core/style.ts'
 
+export const THEMES = ['system', 'light', 'dark'] as const
+/** `system` does what Windows does. */
+export type ThemeChoice = (typeof THEMES)[number]
+
 export interface Settings {
   /** Finishing a capture copies it. Turned off, the Copy button does it. */
   copyAutomatically: boolean
@@ -8,6 +12,11 @@ export interface Settings {
   /** How long the card shows once the picture is copied, saved or pinned. */
   cardSeconds: number
   cardStays: boolean
+  /** The card has the keyboard after a capture, so its shortcuts work without pointing at it. */
+  cardTakesKeyboard: boolean
+  theme: ThemeChoice
+  /** The colour of whatever is chosen or pointed at. Null is DocShot's own. */
+  accent: string | null
   keys: Keymap
   style: Style
 }
@@ -26,6 +35,9 @@ export function readSettings(text: string | null): Settings {
     keepRegion: flag('keepRegion', false),
     cardSeconds: typeof seconds === 'number' && seconds >= CARD_SECONDS[0] && seconds <= CARD_SECONDS[1] ? seconds : 8,
     cardStays: flag('cardStays', false),
+    cardTakesKeyboard: flag('cardTakesKeyboard', false),
+    theme: THEMES.find(t => t === saved.theme) ?? 'system',
+    accent: typeof saved.accent === 'string' && /^#[0-9a-f]{6}$/.test(saved.accent) ? saved.accent : null,
     keys: Keymap.read(saved.keys),
     style: saved.style ? readStyle(saved.style) : DEFAULT_STYLE,
   }

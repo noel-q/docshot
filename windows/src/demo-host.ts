@@ -30,6 +30,8 @@ export function demoHost(): Host {
       hide: id => stack.hide(id),
       show: id => stack.show(id),
       remove: id => stack.remove(id),
+      // The page has the keyboard as it is.
+      focus: () => {},
       onAction: next => { act = next },
     },
     onShortcut(press) {
@@ -43,6 +45,7 @@ export function demoHost(): Host {
     // The page itself shows and hides the capture screen.
     reveal: async () => {},
     conceal: async () => {},
+    giveBackKeyboard: async () => {},
     capture: async () => fakeFrame(),
     copy: async image => navigator.clipboard.write([new ClipboardItem({ 'image/png': await image.convertToBlob() })]),
     async pin(image, at) {

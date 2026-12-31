@@ -5,14 +5,16 @@ import { $ } from './dom.ts'
 import { type Command, types } from './core/keys.ts'
 import type { HeldKeys } from './preview-card.ts'
 import { sharedSettings } from './settings.ts'
+import { applyTheme } from './theme.ts'
 import { type CardMessage, holdKeys } from './tauri-host.ts'
 
 /** The window in the corner that holds the cards. It is only ever as big as they are. */
-const stack = new CardStack((id, action) => void emitTo('overlay', 'card-action', { id, action }), fit)
+const stack = new CardStack((id, action) => void emitTo('overlay', 'card-action', { id, action }), () => void fit())
 const cards = $('cards'), MARGIN = 16
 
 stack.openAll = () => void invoke('open_settings')
-const settings = sharedSettings(() => hold(held))
+const settings = sharedSettings(() => { hold(held); applyTheme(settings) })
+applyTheme(settings)
 let over = false, held: HeldKeys = 'none', still: ReturnType<typeof setTimeout> | undefined
 /** How long a key that people type with works for, once the pointer stops moving. */
 const TYPED_KEYS_MS = 4000
@@ -27,7 +29,6 @@ function hover(now: boolean): void {
 function hold(now: HeldKeys): void {
   held = now
   void holdKeys('card', settings.keys, c => now === 'all' || (now === 'notTyped' && !types(c)))
-  stack.relabel(now)
 }
 cards.addEventListener('pointerenter', () => hover(true))
 cards.addEventListener('pointerleave', () => hover(false))
@@ -43,12 +44,12 @@ addEventListener('pointermove', e => {
   if (held !== 'all') hold('all')
 })
 
-function fit(): void {
+function fit(): Promise<void> {
   const r = $('cards').getBoundingClientRect(), scale = devicePixelRatio
   const empty = r.height === 0
   // A window that goes from under the pointer never says the pointer left.
   if (empty) hover(false)
-  void invoke('cards_fit', { width: Math.ceil((r.width + MARGIN * 2) * scale), height: empty ? 0 : Math.ceil((r.height + MARGIN * 2) * scale) })
+  return invoke('cards_fit', { width: Math.ceil((r.width + MARGIN * 2) * scale), height: empty ? 0 : Math.ceil((r.height + MARGIN * 2) * scale) })
 }
 
 void listen<CardMessage>('card', ({ payload: m }) => {
@@ -59,6 +60,8 @@ void listen<CardMessage>('card', ({ payload: m }) => {
     image.style.width = `${m.width}px`; image.style.height = `${m.height}px`
     stack.add(m.id, image)
   } else if (m.do === 'say') stack.say(m.id, m.text, m.safe)
+  // The window has to be there before it can have the keyboard.
+  else if (m.do === 'focus') void fit().then(() => invoke('cards_focus'))
   else stack[m.do](m.id)
 })
 void listen<Command>('card-key', e => stack.key(cardAction(e.payload)))
@@ -70,4 +73,6 @@ void listen<boolean>('capturing', e => {
   // A card that was under the pointer when the capture opened never heard it leave.
   else stack.restart()
 })
+// Only when it was given the keyboard. Otherwise its keys arrive one by one, through Windows.
+addEventListener('keydown', e => stack.keydown(e))
 addEventListener('contextmenu', e => e.preventDefault())

@@ -8,11 +8,11 @@ export const COLOURS = [
 interface Options {
   value: string | null
   allowNone: boolean
-  pickTitle: string
+  pickTitle?: string
   opacity?: { value: number; change(value: number, group: string): void }
   change(value: string | null, group: string | null): void
-  /** Hands over to the eyedropper. */
-  pick(): void
+  /** Hands over to the eyedropper, where there is one. */
+  pick?(): void
 }
 
 let gestures = 0
@@ -55,7 +55,7 @@ export function colourPicker(o: Options): HTMLElement {
     b.style.setProperty('--swatch', value)
     swatches.append(b)
   }
-  const root = element('picker', shades, hue, element('row', hex, button(o.pickTitle, icon(ICONS.dropper), o.pick, 'tool')), swatches)
+  const root = element('picker', shades, hue, element('row', hex, ...(o.pick ? [button(o.pickTitle ?? 'Pick from the screen', icon(ICONS.dropper), o.pick, 'tool')] : [])), swatches)
   if (o.opacity) {
     const s = slider('Opacity', [10, 100], 5, v => `${v}%`, (v, g) => o.opacity!.change(v / 100, g))
     s.show(Math.round(o.opacity.value * 100))

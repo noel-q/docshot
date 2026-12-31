@@ -28,17 +28,20 @@ button {
 }
 button:hover { background: var(--hover); color: var(--ink); }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--ember); outline-offset: 1px; }
-button[aria-pressed="true"] { background: var(--selection); color: var(--ink); }
+/* What is in use, or about to be, has the accent. */
+button[aria-pressed="true"], .tile:hover { background: var(--ember); color: var(--on-accent); }
+button[aria-pressed="true"]:hover { background: var(--ember-hover); }
 button:disabled, .options [inert] { opacity: .35; }
 svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-faint); }
+/* Faded rather than a colour of its own, so it still shows on the accent. */
+kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; opacity: .8; }
 .tool { min-width: 34px; height: 40px; padding: 0 3px; }
 .picker .tool { height: 28px; }
 .choice { grid-auto-flow: column; align-items: center; gap: 5px; min-width: 30px; height: 28px; padding: 0 var(--space-2); }
 .done { height: 40px; padding: 0 var(--space-3); font-weight: 600; color: var(--ink); }
 .primary { color: var(--on-accent); background: var(--ember); }
 .primary:hover { color: var(--on-accent); background: var(--ember-hover); }
-.primary kbd { color: inherit; }
+.primary kbd { opacity: 1; }
 
 .colour { grid-auto-flow: column; align-items: center; gap: 6px; width: 24px; height: 28px; }
 .colour i { width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); border: 1px solid var(--control-edge); }
@@ -46,7 +49,7 @@ kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-faint); }
 .chip i { width: 22px; height: 18px; border-radius: 5px; }
 .chip svg { width: 10px; height: 10px; stroke-width: 2.4; }
 .colour.none i { background: linear-gradient(to top right, transparent 45%, var(--danger) 45% 55%, transparent 55%) var(--surface-raised); }
-.colour[aria-pressed="true"] { background: none; }
+.colour[aria-pressed="true"], .colour[aria-pressed="true"]:hover { background: none; color: var(--ink); }
 .colour[aria-pressed="true"] i { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--rim); }
 
 .slider { display: flex; align-items: center; gap: 6px; padding: 0 var(--space-1); color: var(--ink-muted); }
@@ -78,11 +81,12 @@ kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-faint); }
 #cards:not(:has(.card:hover)) .card:last-child, .card:hover { border-color: var(--ember); }
 .card { display: grid; gap: var(--space-2); width: 332px; padding: var(--space-3); }
 .card > .shot { justify-self: center; max-width: 100%; max-height: 180px; border-radius: var(--radius-xs); box-shadow: 0 0 0 1px var(--line); }
-.card .line { display: flex; align-items: center; gap: 2px; color: var(--ink-muted); }
-.card .status { flex: 1; }
+.card .status { color: var(--ink-muted); }
+.card .line { display: flex; align-items: center; gap: 2px; margin-top: 2px; }
 .card .line button { width: 24px; height: 24px; }
-.card .buttons { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; }
-.card .buttons button { height: 56px; gap: 3px; font-size: 11px; }
+.card .line .tile { width: 36px; height: 36px; margin-right: 6px; border: 1px solid var(--line-strong); border-radius: 8px; }
+.card .line .tile:hover { border-color: var(--ember); }
+.space { flex: 1; }
 
 #pins { position: fixed; inset: 0; z-index: 2; pointer-events: none; }
 #pins .pin { position: absolute; inset: 0 auto auto 0; pointer-events: auto; box-shadow: 0 0 0 1px var(--line-strong), 0 8px 24px #0006; cursor: move; }
@@ -106,7 +110,6 @@ kbd { font: 10px/1 "Segoe UI", system-ui, sans-serif; color: var(--ink-faint); }
   resize: none; overflow: hidden; white-space: pre; user-select: text; field-sizing: content; min-width: 8px;
 }
 
-kbd.lit { color: var(--ink); }
 .more { justify-self: start; margin: 0 calc(var(--space-2) * -1) calc(var(--space-1) * -1); }
 
 /* The settings window. */
@@ -127,4 +130,10 @@ body.settings::-webkit-scrollbar-thumb { background: var(--control-edge); backgr
 .shortcut .message { color: var(--danger); }
 .answers { display: flex; gap: var(--space-2); }
 .answers:not(:empty) { margin: 6px 0 4px; }
-.boxed { color: var(--ink); border: 1px solid var(--control-edge); border-radius: var(--radius-xs); }
+.boxed:not([aria-pressed="true"]) { color: var(--ink); }
+.boxed { border: 1px solid var(--control-edge); border-radius: var(--radius-xs); }
+.look { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; }
+.look .name { font-size: 13px; }
+.choices { display: flex; align-items: center; gap: 2px; }
+.choices .boxed { height: 28px; padding: 0 var(--space-3); margin-left: 2px; }
+.choices .chip { margin-left: 4px; }

@@ -71,6 +71,7 @@ internal sealed class App
         cards.Act += (id, action) => Try(() => After(action, id, fromCard: true));
         cards.Hovered += held => shortcuts.Card = held;
         cards.OpenSettings += OpenSettings;
+        cards.KeyboardFreed += GiveBackKeyboard;
         shortcuts.Pressed += command =>
         {
             switch (command)
@@ -78,7 +79,7 @@ internal sealed class App
                 case Command.TakeRegion or Command.TakeRegionToo: Take(CaptureMode.Region); break;
                 case Command.TakeAndDraw: Take(CaptureMode.Edit); break;
                 case Command.TakeMonitor: Take(CaptureMode.Monitor); break;
-                default: cards.Key(Enum.Parse<CardAction>(command.ToString()["Card".Length..])); break;
+                default: cards.Key(CardsWindow.ActionOf(command)); break;
             }
         };
         trim.Tick += (_, _) => Trim();
@@ -174,7 +175,7 @@ internal sealed class App
                 var frame = await Task.Run(() => Frame.Capture(screen.Hwnd));
                 frames.Add(frame);
                 corner = Screen.WorkArea;
-                previous = Native.GetForegroundWindow();
+                RememberInUse();
                 Log.Write("frozen");
                 if (mode == CaptureMode.Monitor)
                 {
@@ -196,10 +197,21 @@ internal sealed class App
         Log.Write("shown");
     }
 
-    private void Conceal()
+    /// <summary>Notes which app has the keyboard, so it can have it back. DocShot's own windows never count.</summary>
+    private void RememberInUse()
+    {
+        var now = Native.GetForegroundWindow();
+        if (now != cards.Hwnd && now != screen.Hwnd) previous = now;
+    }
+
+    private void GiveBackKeyboard() { if (previous != 0) Native.SetForegroundWindow(previous); }
+
+    /// <summary>With <c>cardNext</c> the keyboard is about to go to a card, so it isn't given back in between.</summary>
+    private void Conceal(bool cardNext)
     {
         // Only while DocShot still has the keyboard: if someone has moved on, they stay where they went.
-        if (Native.GetForegroundWindow() == screen.Hwnd && previous != 0) Native.SetForegroundWindow(previous);
+        var mine = Native.GetForegroundWindow() == screen.Hwnd;
+        if (mine && !cardNext) GiveBackKeyboard();
         screen.Park();
         cards.Capturing = false;
     }
@@ -210,14 +222,19 @@ internal sealed class App
         settings.Save();
         var old = reopened;
         reopened = null;
-        Conceal();
+        var takes = settings.CardTakesKeyboard && (capture is not null || old is not null);
+        Conceal(takes);
         if (capture is not null)
         {
             var finished = Finished(capture);
             if (old is not null) Discard(old);
             await finished;
         }
-        else if (old is not null) cards.Show(old);
+        else if (old is not null)
+        {
+            cards.Show(old);
+            if (takes) cards.TakeKeyboard();
+        }
         Tidy();
     }
 
@@ -254,6 +271,7 @@ internal sealed class App
         var copies = capture.Action == FinishAction.Copy || (settings.CopyAutomatically && capture.Action == FinishAction.Finish);
         CardAction? action = copies ? CardAction.Copy : capture.Action switch { FinishAction.Save => CardAction.Save, FinishAction.Pin => CardAction.Pin, _ => null };
         AddCard(id, capture.Image);
+        if (settings.CardTakesKeyboard) cards.TakeKeyboard();
         if (action is { } a) await After(a, id); else cards.Say(id, "Not copied", false);
     }
 
@@ -294,7 +312,7 @@ internal sealed class App
             if (screen.Active || starting) return;
             cards.Hide(id);
             reopened = id;
-            previous = Native.GetForegroundWindow();
+            RememberInUse();
             screen.Open(capture.Frame, [], false, (capture.Snapshot, action == CardAction.Edit));
             await Reveal();
             return;
@@ -347,7 +365,11 @@ internal sealed class App
             FileName = $"DocShot {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png", Filter = "PNG image|*.png", DefaultExt = ".png",
             InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyPictures),
         };
-        if (dialog.ShowDialog(cards) != true) return false;
+        RememberInUse();
+        var chosen = dialog.ShowDialog(cards) == true;
+        // Windows hands the keyboard to the card when the dialog goes, whether it is meant to have it or not.
+        if (!settings.CardTakesKeyboard) GiveBackKeyboard();
+        if (!chosen) return false;
         await Task.Run(() => File.WriteAllBytes(dialog.FileName, ClipboardImage.Png(image)));
         return true;
     }

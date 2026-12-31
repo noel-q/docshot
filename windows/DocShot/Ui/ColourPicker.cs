@@ -157,6 +157,7 @@ internal sealed class SettingsPanel : StackPanel
         Show();
         this.With(new Check("Copy to the clipboard automatically", settings.CopyAutomatically, on => { settings.CopyAutomatically = on; settings.Save(); }, reachable), 8)
             .With(new Check("Keep the region open after selecting it", settings.KeepRegion, on => { settings.KeepRegion = on; settings.Save(); }, reachable), 8)
+            .With(new Check("Give the card the keyboard after a screenshot", settings.CardTakesKeyboard, on => { settings.CardTakesKeyboard = on; settings.Save(); }, reachable), 8)
             .With(new Check("Keep the card until I close it", settings.CardStays, on => { settings.CardStays = on; Show(); settings.Save(); }, reachable), 8)
             .With(seconds, 8);
         if (openAll is not null)

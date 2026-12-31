@@ -37,6 +37,8 @@ screenshot, on the capture screen and on the card.
 - If another app has a shortcut, settings says so.
 - The card can use a key by itself, such as C. The app in use still has the keyboard then, so DocShot takes such a key only
   for four seconds after the pointer moves over the card.
+- **Give the card the keyboard after a screenshot** makes the card's shortcuts work at once, without pointing at it. The
+  keyboard goes back to the app in use when the card goes. It is off to begin with, so pasting straight away still works.
 - Esc and the arrow keys on the capture screen can't be changed, so there is always a way out.
 
 `DocShotCs.exe --capture` asks a running DocShot for a screenshot. `--capture=edit` and `--capture=monitor` match the keys

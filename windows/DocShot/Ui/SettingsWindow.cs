@@ -75,7 +75,7 @@ internal sealed class SettingsWindow : Window
         page.Children.Add(Heading("On the capture screen", "Esc goes back a step and the arrow keys nudge, whatever you choose here."));
         Add(page, Scope.Capture);
         page.Children.Add(Heading("After a screenshot",
-            "These work while the pointer is on the card. You can use a key by itself, such as C. As other apps need those for typing, they only work for a few seconds after you move the pointer over the card."));
+            "These work while the pointer is on the card, or while the card has the keyboard. You can use a key by itself, such as C. As other apps need those for typing, with the pointer they only work for a few seconds after you move it over the card."));
         Add(page, Scope.Card);
         page.Children.Add(new Btn("Every shortcut back to the usual one", Make.Text("Reset every shortcut"), _ => ResetAll())
         {

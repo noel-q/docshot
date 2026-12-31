@@ -263,6 +263,7 @@ public class SettingsTests
     {
         foreach (var text in new[] { null, "", "{oops", "5", """{"copyAutomatically":"no"}""" }) Assert.True(Settings.Read(text).CopyAutomatically);
         Assert.False(Settings.Read("""{"copyAutomatically":false}""").CopyAutomatically);
+        Assert.False(Settings.Read(null).CardTakesKeyboard); Assert.True(Settings.Read("""{"cardTakesKeyboard":true}""").CardTakesKeyboard);
     }
     [Fact] public void The_card_shows_for_8_seconds_unless_a_sensible_time_was_set()
     {

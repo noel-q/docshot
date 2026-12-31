@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -145,8 +146,34 @@ internal sealed class CardsWindow : OwnWindow
             Hold(CardKeys.All);
         };
         still.Tick += (_, _) => { still.Stop(); if (over) Hold(CardKeys.NotTyped); };
+        // Only when it was given the keyboard. Otherwise its keys arrive one by one, through Windows.
+        Focusable = true;
+        FocusVisualStyle = null;
+        PreviewKeyDown += (_, e) =>
+        {
+            var held = Keyboard.Modifiers;
+            var chord = Chord.Of(KeyNames.Of(e), new(held.HasFlag(ModifierKeys.Shift), held.HasFlag(ModifierKeys.Control), held.HasFlag(ModifierKeys.Alt)));
+            if (settings.Keys.Find(Scope.Card, chord) is not { } command) return;
+            e.Handled = true;
+            if (!e.IsRepeat) Key(ActionOf(command));
+        };
         settings.Changed += Restart;
         DpiChanged += (_, _) => Dispatcher.BeginInvoke(Fit);
+    }
+
+    /// <summary><c>CardCopy</c> is <c>Copy</c>, and so on.</summary>
+    public static CardAction ActionOf(Command command) => Enum.Parse<CardAction>(command.ToString()["Card".Length..]);
+
+    public bool HasKeyboard => Native.GetForegroundWindow() == Hwnd;
+    /// <summary>The cards are going while they have the keyboard, so it should go back to where it was.</summary>
+    public event Action? KeyboardFreed;
+
+    /// <summary>Has the keyboard until someone goes elsewhere or the last card is gone.</summary>
+    public void TakeKeyboard()
+    {
+        if (cards.Count == 0) return;
+        Native.SetForegroundWindow(Hwnd);
+        Keyboard.Focus(this);
     }
 
     private void Hover(bool now)
@@ -238,7 +265,13 @@ internal sealed class CardsWindow : OwnWindow
         stack.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
         var s = stack.DesiredSize;
         // A window that goes from under the pointer never says the pointer left.
-        if (s.Height == 0) { Hover(false); Vanish(); return; }
+        if (s.Height == 0)
+        {
+            Hover(false);
+            if (HasKeyboard) KeyboardFreed?.Invoke();
+            Vanish();
+            return;
+        }
         if (capturing) return;
         double width = Math.Ceiling((s.Width + Edge * 2) * Scale), height = Math.Min(Math.Ceiling((s.Height + Edge * 2) * Scale), corner.Height);
         Place(new(corner.Right - width, corner.Bottom - height, width, height));

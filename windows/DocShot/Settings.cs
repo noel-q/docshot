@@ -18,6 +18,8 @@ public sealed class Settings
     /// <summary>How long the card shows once the picture is copied, saved or pinned.</summary>
     public double CardSeconds { get; set; } = 8;
     public bool CardStays { get; set; }
+    /// <summary>The card has the keyboard after a capture, so its shortcuts work without pointing at it.</summary>
+    public bool CardTakesKeyboard { get; set; }
     public Keymap Keys { get; set; } = Keymap.Default;
     public Style Style { get; set; } = Style.Default;
     public ThemeChoice Theme { get; set; }
@@ -42,6 +44,7 @@ public sealed class Settings
             KeepRegion = Flag("keepRegion", false),
             CardSeconds = saved?["cardSeconds"] is JsonValue s && s.TryGetValue(out double n) && n is >= MinCardSeconds and <= MaxCardSeconds ? n : 8,
             CardStays = Flag("cardStays", false),
+            CardTakesKeyboard = Flag("cardTakesKeyboard", false),
             Keys = keys,
             Style = Styles.Read(saved?["style"]),
             Theme = Text("theme") switch { "light" => ThemeChoice.Light, "dark" => ThemeChoice.Dark, _ => ThemeChoice.System },
@@ -64,7 +67,7 @@ public sealed class Settings
     {
         var text = new JsonObject
         {
-            ["copyAutomatically"] = CopyAutomatically, ["keepRegion"] = KeepRegion, ["cardSeconds"] = CardSeconds, ["cardStays"] = CardStays,
+            ["copyAutomatically"] = CopyAutomatically, ["keepRegion"] = KeepRegion, ["cardSeconds"] = CardSeconds, ["cardStays"] = CardStays, ["cardTakesKeyboard"] = CardTakesKeyboard,
             ["keys"] = Keys.Write(), ["style"] = Styles.Write(Style), ["theme"] = Theme.ToString().ToLowerInvariant(), ["accent"] = Accent,
         }.ToJsonString();
         try
